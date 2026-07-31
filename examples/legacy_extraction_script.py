@@ -68,9 +68,7 @@ def parse_jsonstat(
             if isinstance(dim_info, dict) and "category" in dim_info:
                 category: Any = dim_info["category"]
                 if isinstance(category, dict):
-                    indices: dict[str, int] | list[str] = category.get(
-                        "index", {}
-                    )
+                    indices: dict[str, int] | list[str] = category.get("index", {})
                     labels: dict[str, str] | list[str] = category.get("label", {})
 
                     # Create mapping from index to label
@@ -172,17 +170,12 @@ def debug_response_structure(data: Any) -> None:
     if isinstance(data, dict):
         if "dimension" in data:
             dims = data["dimension"]
-            if isinstance(dims, dict):
-                pass
-        if "size" in data:
-            pass
+            isinstance(dims, dict)
         if "value" in data:
             values = data["value"]
-            if isinstance(values, list):
-                pass
+            isinstance(values, list)
     elif isinstance(data, list):
-        if data:
-            pass
+        pass
 
 
 def get_series_metadata(series_ids: list[int]) -> list[dict[str, Any]]:
@@ -201,7 +194,6 @@ def get_series_metadata(series_ids: list[int]) -> list[dict[str, Any]]:
     """
     series_ids_str: str = ",".join(map(str, series_ids))
     metadata_url: str = f"{BPSTAT_API_URL}/series/?lang=EN&series_ids={series_ids_str}"
-
 
     response: requests.Response = requests.get(metadata_url)
     response.raise_for_status()
@@ -239,7 +231,6 @@ def fetch_series_observations(series_info: dict[str, Any]) -> pd.DataFrame | Non
         f"?lang=EN&series_ids={series_id}"
     )
 
-
     try:
         obs_response: requests.Response = requests.get(obs_url)
         obs_response.raise_for_status()
@@ -266,8 +257,7 @@ def fetch_series_observations(series_info: dict[str, Any]) -> pd.DataFrame | Non
         return None
 
     except requests.exceptions.HTTPError:
-        if "obs_response" in locals():
-            pass
+        "obs_response" in locals()
         return None
     except Exception:
         traceback.print_exc()
@@ -289,7 +279,6 @@ def create_summary_statistics(combined_df: pd.DataFrame) -> None:
         for sid in series_ids:
             series_data: pd.DataFrame = combined_df[combined_df["series_id"] == sid]
             values: pd.Series = series_data["value"]
-
 
             # Economic indicators
             if len(values) > 1:
@@ -314,14 +303,11 @@ def extract_bpstat_series() -> None:
         if not series_info_list:
             return
 
-
         # Display series information
         for info in series_info_list:
-
             desc: str = info.get("description", "N/A")
             if len(desc) > 100:
                 desc = desc[:100] + "..."
-
 
         # Step 2: Fetch observations for each series
 
@@ -334,7 +320,6 @@ def extract_bpstat_series() -> None:
 
         # Step 3: Save combined results
         if all_data:
-
             # Combine all data
             combined_df: pd.DataFrame = pd.concat(all_data, ignore_index=True)
 
@@ -344,16 +329,11 @@ def extract_bpstat_series() -> None:
 
             # Display summary
 
-            if "series_id" in combined_df.columns:
-                pass
-
             if "Date" in combined_df.columns:
                 combined_df["Date"]
 
-
             # Create summary statistics
             create_summary_statistics(combined_df)
-
 
     except requests.exceptions.RequestException:
         pass
@@ -364,7 +344,6 @@ def extract_bpstat_series() -> None:
 def main() -> None:
     """Entry point for the script."""
     extract_bpstat_series()
-
 
 
 if __name__ == "__main__":

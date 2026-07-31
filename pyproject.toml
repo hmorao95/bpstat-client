@@ -28,6 +28,7 @@ bpstat = "bpstat.__main__:main"
 [dependency-groups]
 dev = [
     "pre-commit>=3.6.0",
+    "pre-commit-hooks>=5.0.0",
     "ruff>=0.4.8",
     "mypy>=1.8.0",
     "codespell>=2.2.6",

@@ -1,0 +1,31 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-07-31
+
+### Added
+
+- `BPStatClient`, a typed wrapper over the Banco de Portugal BPstat REST API
+  (`https://bpstat.bportugal.pt/data/v1`) with domain, dataset, series-metadata,
+  and observation endpoints, plus context-manager support and configurable
+  language, timeout, and session.
+- JSON-stat 2.0 parser (`jsonstat_to_dataframe`) that unrolls the cube into a
+  tidy long-format DataFrame, handling both dense-array and sparse-object
+  `value` encodings and optionally emitting non-time dimension columns.
+- Incremental extraction via `BPStatClient.update_observations`: fetches only
+  observations newer than those already held, accepting a DataFrame, a CSV
+  path, or none, and extracting unseen series in full.
+- Typed models `Domain`, `Dataset`, and `Series`.
+- `bpstat` command-line interface with `domains`, `series`, and `observations`
+  subcommands.
+- Test suite (47 tests) with mocked HTTP, and a GitHub Actions CI workflow
+  running ruff, mypy, and pytest across Python 3.10–3.12.
+
+[Unreleased]: https://github.com/hmorao95/fetch_bpstat_pt/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/hmorao95/fetch_bpstat_pt/releases/tag/v0.1.0

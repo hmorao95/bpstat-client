@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "bpstat: A typed Python wrapper for the Banco de Portugal BPstat API"
+abstract: >-
+  A typed Python wrapper for the Banco de Portugal BPstat statistics API that
+  resolves series metadata, downloads observations, and parses JSON-stat 2.0
+  payloads into tidy pandas DataFrames.
+type: software
+authors:
+  - family-names: "Morão"
+    given-names: "Hugo"
+    email: "hfmorao@gmail.com"
+version: "0.1.0"
+date-released: "2026-07-31"
+license: MIT
+repository-code: "https://github.com/hmorao95/fetch_bpstat_pt"
+url: "https://github.com/hmorao95/fetch_bpstat_pt"
+keywords:
+  - statistics
+  - portugal
+  - bpstat
+  - banco de portugal
+  - json-stat
