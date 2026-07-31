@@ -1,5 +1,12 @@
 # bpstat
 
+[![CI](https://github.com/hmorao95/fetch_bpstat_pt/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/fetch_bpstat_pt/actions/workflows/ci.yml)
+[![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+[![Checked with mypy](https://img.shields.io/badge/mypy-checked-2a6db2)](https://mypy-lang.org/)
+
 A typed Python wrapper for the [Banco de Portugal **BPstat**](https://bpstat.bportugal.pt/)
 statistics API. It resolves series metadata, downloads observations, and parses
 the JSON-stat 2.0 payloads into tidy [pandas](https://pandas.pydata.org/)
