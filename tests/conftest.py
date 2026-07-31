@@ -1,0 +1,77 @@
+"""Shared pytest fixtures and sample payloads for the bpstat test-suite.
+
+The fixtures here return copies of representative BPstat API payloads so that
+individual tests can mutate them freely without leaking state into one another.
+"""
+
+from __future__ import annotations
+
+import copy
+from typing import Any
+
+import pytest
+
+# Root URL every mocked ``responses`` route is registered against.
+BASE = "https://bpstat.bportugal.pt/data/v1"
+
+# A single ``/series/`` metadata record, matching the real API shape.
+_SERIES_META: dict[str, Any] = {
+    "id": 88877,
+    "label": "Value added tax",
+    "short_label": "VAT",
+    "description": "Budget outturn: VAT",
+    "dataset_id": "abc123",
+    "domain_ids": [10],
+    "obs_updated_at": "2026-07-02T09:30:00Z",
+}
+
+# A second series that lives in the *same* dataset as the first one.
+_SERIES_META_2: dict[str, Any] = {
+    "id": 88878,
+    "label": "Personal income tax",
+    "short_label": "PIT",
+    "description": "Budget outturn: PIT",
+    "dataset_id": "abc123",
+    "domain_ids": [10],
+    "obs_updated_at": "2026-07-02T09:30:00Z",
+}
+
+# A minimal JSON-stat 2.0 cube: one time dimension, two monthly observations.
+_JSONSTAT: dict[str, Any] = {
+    "version": "2.0",
+    "id": ["reference_date"],
+    "size": [2],
+    "value": [100.0, 200.0],
+    "dimension": {
+        "reference_date": {
+            "category": {
+                "index": {"2020-01": 0, "2020-02": 1},
+                "label": {"2020-01": "2020-01-01", "2020-02": "2020-02-01"},
+            }
+        }
+    },
+}
+
+
+@pytest.fixture
+def base_url() -> str:
+    """Return the mocked BPstat API root URL."""
+    return BASE
+
+
+@pytest.fixture
+def series_meta() -> dict[str, Any]:
+    """Return a fresh copy of the primary series metadata record."""
+    return copy.deepcopy(_SERIES_META)
+
+
+@pytest.fixture
+def series_meta_2() -> dict[str, Any]:
+    """Return a fresh copy of the secondary series metadata record."""
+    return copy.deepcopy(_SERIES_META_2)
+
+
+@pytest.fixture
+def jsonstat_payload() -> dict[str, Any]:
+    """Return a fresh copy of the minimal JSON-stat observation cube."""
+    return copy.deepcopy(_JSONSTAT)

@@ -1,0 +1,218 @@
+"""Tests for :class:`bpstat.BPStatClient` using mocked HTTP responses.
+
+Every network call is intercepted with the ``responses`` library, so the suite
+runs fully offline and deterministically.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import pytest
+import requests
+import responses
+
+from bpstat import BPStatClient, SeriesNotFoundError
+from bpstat.exceptions import BPStatHTTPError
+
+if TYPE_CHECKING:
+    from typing import Any
+
+
+@responses.activate
+def test_get_domains_parses_models(base_url):
+    """``get_domains`` maps each JSON object to a :class:`Domain`."""
+    responses.get(
+        f"{base_url}/domains/",
+        json=[{"id": 10, "label": "Public finance", "has_series": True}],
+    )
+
+    domains = BPStatClient().get_domains()
+
+    assert len(domains) == 1
+    assert domains[0].id == 10
+    assert domains[0].has_series is True
+
+
+@responses.activate
+def test_get_datasets_injects_domain_id(base_url):
+    """``get_datasets`` stamps the owning ``domain_id`` onto each dataset."""
+    responses.get(
+        f"{base_url}/domains/10/datasets/",
+        json=[{"id": "abc123", "label": "Budget outturn", "num_series": 5}],
+    )
+
+    datasets = BPStatClient().get_datasets(10)
+
+    assert datasets[0].id == "abc123"
+    # The API payload does not echo the domain, so the client fills it in.
+    assert datasets[0].domain_id == 10
+
+
+@responses.activate
+def test_get_series_accepts_single_id(base_url, series_meta):
+    """A scalar id is normalised into a one-element request and result."""
+    responses.get(f"{base_url}/series/", json=[series_meta])
+
+    series = BPStatClient().get_series(88877)
+
+    assert [s.id for s in series] == [88877]
+    # The scalar id must reach the API as the ``series_ids`` query parameter.
+    assert "series_ids=88877" in responses.calls[0].request.url
+
+
+@responses.activate
+def test_get_series_one(base_url, series_meta):
+    """``get_series_one`` returns the record whose id matches the request."""
+    responses.get(f"{base_url}/series/", json=[series_meta])
+
+    series = BPStatClient().get_series_one(88877)
+
+    assert series.id == 88877
+    assert series.primary_domain_id == 10
+
+
+@responses.activate
+def test_get_series_one_missing_raises(base_url):
+    """An empty metadata response surfaces as :class:`SeriesNotFoundError`."""
+    responses.get(f"{base_url}/series/", json=[])
+
+    with pytest.raises(SeriesNotFoundError):
+        BPStatClient().get_series_one(999)
+
+
+@responses.activate
+def test_get_observations_happy_path(base_url, series_meta, jsonstat_payload):
+    """Metadata is resolved, then the cube is fetched and tidied."""
+    responses.get(f"{base_url}/series/", json=[series_meta])
+    responses.get(f"{base_url}/domains/10/datasets/abc123/", json=jsonstat_payload)
+
+    frame = BPStatClient().get_observations(88877)
+
+    assert frame["series_id"].unique().tolist() == [88877]
+    assert frame["value"].tolist() == [100.0, 200.0]
+    assert list(frame.columns) == [
+        "series_id",
+        "series_label",
+        "reference_date",
+        "value",
+    ]
+
+
+@responses.activate
+def test_get_observations_multiple_series(
+    base_url, series_meta, series_meta_2, jsonstat_payload
+):
+    """Two series produce one request each and are concatenated in order."""
+    responses.get(f"{base_url}/series/", json=[series_meta, series_meta_2])
+    # Both series share dataset ``abc123``; each still triggers its own fetch.
+    responses.get(f"{base_url}/domains/10/datasets/abc123/", json=jsonstat_payload)
+
+    frame = BPStatClient().get_observations([88877, 88878])
+
+    # Requested order is preserved across the concatenated frame.
+    assert frame["series_id"].tolist() == [88877, 88877, 88878, 88878]
+    assert frame["series_label"].iloc[-1] == "Personal income tax"
+
+
+@responses.activate
+def test_get_observations_include_dimensions(base_url, series_meta, jsonstat_payload):
+    """The ``include_dimensions`` flag is forwarded to the parser."""
+    # Add a size-1 non-time dimension that should surface as a column.
+    jsonstat_payload["id"] = ["region", "reference_date"]
+    jsonstat_payload["size"] = [1, 2]
+    jsonstat_payload["dimension"]["region"] = {
+        "category": {"index": {"PT": 0}, "label": {"PT": "Portugal"}}
+    }
+    responses.get(f"{base_url}/series/", json=[series_meta])
+    responses.get(f"{base_url}/domains/10/datasets/abc123/", json=jsonstat_payload)
+
+    frame = BPStatClient().get_observations(88877, include_dimensions=True)
+
+    assert "region" in frame.columns
+    assert set(frame["region"]) == {"Portugal"}
+
+
+@responses.activate
+def test_get_observations_unknown_id_raises(base_url):
+    """Requesting observations for an unknown id raises before any cube fetch."""
+    responses.get(f"{base_url}/series/", json=[])
+
+    with pytest.raises(SeriesNotFoundError):
+        BPStatClient().get_observations(999)
+
+
+@responses.activate
+def test_get_observations_empty_returns_typed_frame(
+    base_url, series_meta, jsonstat_payload
+):
+    """When every series yields no rows, an empty typed frame is returned."""
+    jsonstat_payload["value"] = []  # No observations at all.
+    responses.get(f"{base_url}/series/", json=[series_meta])
+    responses.get(f"{base_url}/domains/10/datasets/abc123/", json=jsonstat_payload)
+
+    frame = BPStatClient().get_observations(88877)
+
+    assert frame.empty
+    assert list(frame.columns) == [
+        "series_id",
+        "series_label",
+        "reference_date",
+        "value",
+    ]
+
+
+@responses.activate
+def test_lang_parameter_is_sent(base_url):
+    """The configured language is attached to every request as ``lang``."""
+    responses.get(f"{base_url}/domains/", json=[])
+
+    BPStatClient(lang="PT").get_domains()
+
+    assert "lang=PT" in responses.calls[0].request.url
+
+
+@responses.activate
+def test_http_error_is_wrapped(base_url):
+    """Non-2xx responses raise :class:`BPStatHTTPError` with context."""
+    responses.get(f"{base_url}/domains/", status=503, body="unavailable")
+
+    with pytest.raises(BPStatHTTPError) as exc:
+        BPStatClient().get_domains()
+
+    assert exc.value.status_code == 503
+    # A snippet of the response body is preserved for debugging.
+    assert "unavailable" in str(exc.value)
+
+
+@responses.activate
+def test_context_manager_closes(base_url):
+    """The client is usable as a context manager and yields itself."""
+    responses.get(f"{base_url}/domains/", json=[])
+
+    with BPStatClient() as client:
+        assert client.get_domains() == []
+
+
+def test_injected_session_is_not_closed():
+    """A caller-supplied session is left open when the client is closed."""
+    session = requests.Session()
+    client = BPStatClient(session=session)
+
+    client.close()
+
+    # Ownership stays with the caller, so the session remains usable.
+    assert client._owns_session is False
+    assert session.adapters  # not torn down
+
+
+@responses.activate
+def test_base_url_trailing_slash_is_normalised():
+    """A trailing slash on ``base_url`` does not create a double slash."""
+    custom: dict[str, Any] = {"base_url": "https://example.test/api/"}
+    responses.get("https://example.test/api/domains/", json=[])
+
+    BPStatClient(**custom).get_domains()
+
+    # ``//domains`` would indicate the trailing slash was not stripped.
+    assert "//domains" not in responses.calls[0].request.url.replace("https://", "")
