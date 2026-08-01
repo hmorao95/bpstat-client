@@ -57,17 +57,30 @@ def test_cli_observations_to_stdout(base_url, series_meta, jsonstat_payload):
 
 
 @responses.activate
-def test_cli_observations_to_file(base_url, series_meta, jsonstat_payload, tmp_path):
-    """With ``--output``, the CSV is written and a status line returned."""
+def test_cli_to_csv(base_url, series_meta, jsonstat_payload, tmp_path):
+    """``bpstat to-csv PATH IDS`` writes a CSV and returns a status line."""
     responses.get(f"{base_url}/series/", json=[series_meta])
     responses.get(f"{base_url}/domains/10/datasets/abc123/", json=jsonstat_payload)
     out_path = tmp_path / "vat.csv"
 
-    result = main(["observations", "88877", "--output", str(out_path)])
+    # Fire maps the hyphenated command "to-csv" to the to_csv method.
+    result = main(["to-csv", str(out_path), "88877"])
 
     assert out_path.exists()
-    # Data went to the file; only a summary is returned.
     assert "Wrote 2 rows" in result
+
+
+@responses.activate
+def test_cli_update_csv(base_url, series_meta, jsonstat_payload, tmp_path):
+    """``bpstat update-csv`` reports how many observations it added."""
+    responses.get(f"{base_url}/series/", json=[series_meta])
+    responses.get(f"{base_url}/domains/10/datasets/abc123/", json=jsonstat_payload)
+    path = tmp_path / "tax.csv"
+
+    result = main(["update-csv", str(path), "88877"])
+
+    assert path.exists()
+    assert "Added 2 observations" in result
 
 
 @responses.activate

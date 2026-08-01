@@ -7,8 +7,12 @@ under ``https://bpstat.bportugal.pt/data/v1`` and returns typed models or tidy
 
 from __future__ import annotations
 
+import hashlib
+import json
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
+from urllib.parse import urlencode
 
 import pandas as pd
 import requests
@@ -28,6 +32,7 @@ if TYPE_CHECKING:
 
 DEFAULT_BASE_URL = "https://bpstat.bportugal.pt/data/v1"
 DEFAULT_TIMEOUT = 30.0
+DEFAULT_CACHE_TTL = 86400.0  # 24 hours, matching a daily-refresh cadence.
 
 
 class BPStatClient:
@@ -53,6 +58,8 @@ class BPStatClient:
         lang: str = "EN",
         timeout: float = DEFAULT_TIMEOUT,
         session: requests.Session | None = None,
+        cache_dir: str | Path | None = None,
+        cache_ttl: float = DEFAULT_CACHE_TTL,
     ) -> None:
         """Configure the client.
 
@@ -62,6 +69,11 @@ class BPStatClient:
             timeout: Per-request timeout in seconds.
             session: An existing :class:`requests.Session` to reuse. When
                 omitted, the client creates and owns one.
+            cache_dir: Directory for an on-disk response cache. When set, GET
+                responses are stored there and reused until ``cache_ttl``
+                elapses; ``None`` (default) disables caching.
+            cache_ttl: Cache lifetime in seconds (default 24 h). Ignored unless
+                ``cache_dir`` is set.
         """
         # Strip a trailing slash so path joins never produce a double slash.
         self.base_url = base_url.rstrip("/")
@@ -71,6 +83,11 @@ class BPStatClient:
         # otherwise create one we own and are responsible for closing.
         self._session = session or requests.Session()
         self._owns_session = session is None
+        # Opt-in on-disk cache; create the directory eagerly so writes succeed.
+        self._cache_dir = Path(cache_dir) if cache_dir is not None else None
+        self._cache_ttl = cache_ttl
+        if self._cache_dir is not None:
+            self._cache_dir.mkdir(parents=True, exist_ok=True)
 
     def __enter__(self) -> Self:
         """Return ``self`` for use in a ``with`` block."""
@@ -104,6 +121,13 @@ class BPStatClient:
         url = f"{self.base_url}/{path.lstrip('/')}"
         # `lang` is sent on every request; caller params can override/extend it.
         query = {"lang": self.lang, **(params or {})}
+
+        # Serve a fresh cached copy before touching the network, if enabled.
+        cache_file = self._cache_path(url, query)
+        cached = self._read_cache(cache_file)
+        if cached is not None:
+            return cached
+
         response = self._session.get(url, params=query, timeout=self.timeout)
         if not response.ok:
             # Wrap transport-level failures in our own type, keeping a short
@@ -111,7 +135,54 @@ class BPStatClient:
             raise BPStatHTTPError(
                 response.status_code, response.url, response.text[:200]
             )
-        return response.json()
+        data = response.json()
+        self._write_cache(cache_file, data)
+        return data
+
+    def _cache_path(self, url: str, query: dict[str, Any]) -> Path | None:
+        """Return the cache file for a request, or ``None`` when disabled.
+
+        Args:
+            url: The absolute request URL.
+            query: The query parameters that will be sent.
+
+        Returns:
+            The path the response would be cached at, or ``None`` if caching is
+            off.
+        """
+        if self._cache_dir is None:
+            return None
+        # Hash the full URL + sorted query so the key is stable and filesystem-safe.
+        key = f"{url}?{urlencode(sorted(query.items()))}"
+        digest = hashlib.sha256(key.encode("utf-8")).hexdigest()
+        return self._cache_dir / f"{digest}.json"
+
+    def _read_cache(self, cache_file: Path | None) -> Any:
+        """Return cached JSON when present and still fresh, else ``None``.
+
+        Args:
+            cache_file: The candidate cache path (or ``None`` when disabled).
+
+        Returns:
+            The decoded payload on a fresh hit, otherwise ``None``.
+        """
+        if cache_file is None or not cache_file.exists():
+            return None
+        age = time.time() - cache_file.stat().st_mtime
+        if age >= self._cache_ttl:
+            return None
+        return json.loads(cache_file.read_text(encoding="utf-8"))
+
+    @staticmethod
+    def _write_cache(cache_file: Path | None, data: Any) -> None:
+        """Persist a response to the cache when caching is enabled.
+
+        Args:
+            cache_file: Where to write (or ``None`` to skip).
+            data: The JSON-serialisable payload to store.
+        """
+        if cache_file is not None:
+            cache_file.write_text(json.dumps(data), encoding="utf-8")
 
     # -- discovery ---------------------------------------------------------
 
@@ -207,7 +278,10 @@ class BPStatClient:
         self,
         series_ids: int | Iterable[int],
         *,
+        start: str | None = None,
+        end: str | None = None,
         include_dimensions: bool = False,
+        wide: bool = False,
     ) -> pd.DataFrame:
         """Fetch observations for one or more series as a tidy DataFrame.
 
@@ -216,18 +290,31 @@ class BPStatClient:
 
         Args:
             series_ids: A single id or an iterable of ids.
+            start: Keep only observations on or after this date (any value
+                :func:`pandas.to_datetime` accepts, e.g. ``"2000"`` or
+                ``"2000-01"``). ``None`` means no lower bound.
+            end: Keep only observations on or before this date. ``None`` means
+                no upper bound.
             include_dimensions: Forwarded to
                 :func:`bpstat.jsonstat.jsonstat_to_dataframe`; adds one column
-                per non-time dimension.
+                per non-time dimension. Mutually exclusive with ``wide``.
+            wide: When ``True``, pivot to one column per ``series_id`` indexed by
+                ``reference_date`` (reset to a column). When ``False`` (default),
+                return long format.
 
         Returns:
             A long-format DataFrame with columns ``series_id``,
             ``series_label``, ``reference_date`` and ``value`` (plus dimension
-            columns when requested), sorted by series then date.
+            columns when requested), or a wide frame when ``wide=True``.
 
         Raises:
             SeriesNotFoundError: If a requested id has no metadata.
+            ValueError: If ``wide`` and ``include_dimensions`` are both set.
         """
+        if wide and include_dimensions:
+            msg = "wide=True and include_dimensions=True are mutually exclusive"
+            raise ValueError(msg)
+
         ids = _normalise_ids(series_ids)
         # Resolve all metadata in one request, then index by id for O(1) lookup
         # while iterating `ids` in the caller's requested order.
@@ -262,7 +349,151 @@ class BPStatClient:
             return pd.DataFrame(
                 columns=["series_id", "series_label", "reference_date", "value"]
             )
-        return pd.concat(frames, ignore_index=True)
+        result = pd.concat(frames, ignore_index=True)
+        result = _filter_dates(result, start, end)
+        return _to_wide(result) if wide else result
+
+    def to_csv(
+        self,
+        path: str | Path,
+        series_ids: int | Iterable[int],
+        *,
+        start: str | None = None,
+        end: str | None = None,
+        include_dimensions: bool = False,
+        wide: bool = False,
+    ) -> int:
+        """Fetch observations and write them to a CSV file.
+
+        Args:
+            path: Destination CSV path.
+            series_ids: A single id or an iterable of ids.
+            start: Lower date bound (see :meth:`get_observations`).
+            end: Upper date bound (see :meth:`get_observations`).
+            include_dimensions: Keep non-time dimension columns.
+            wide: Write wide format (one column per series).
+
+        Returns:
+            The number of rows written.
+        """
+        frame = self.get_observations(
+            series_ids,
+            start=start,
+            end=end,
+            include_dimensions=include_dimensions,
+            wide=wide,
+        )
+        frame.to_csv(path, index=False)
+        return len(frame)
+
+    def to_excel(
+        self,
+        path: str | Path,
+        series_ids: int | Iterable[int],
+        *,
+        start: str | None = None,
+        end: str | None = None,
+        include_dimensions: bool = False,
+        wide: bool = False,
+    ) -> int:
+        """Fetch observations and write them to an Excel workbook.
+
+        Requires the ``openpyxl`` engine (installed as a dependency).
+
+        Args:
+            path: Destination ``.xlsx`` path.
+            series_ids: A single id or an iterable of ids.
+            start: Lower date bound (see :meth:`get_observations`).
+            end: Upper date bound (see :meth:`get_observations`).
+            include_dimensions: Keep non-time dimension columns.
+            wide: Write wide format (one column per series).
+
+        Returns:
+            The number of rows written.
+        """
+        frame = self.get_observations(
+            series_ids,
+            start=start,
+            end=end,
+            include_dimensions=include_dimensions,
+            wide=wide,
+        )
+        frame.to_excel(path, index=False)
+        return len(frame)
+
+    def new_observations(
+        self,
+        existing: pd.DataFrame | str | Path | None,
+        series_ids: int | Iterable[int] | None = None,
+        *,
+        include_dimensions: bool = False,
+    ) -> pd.DataFrame:
+        """Return only the observations newer than what ``existing`` holds.
+
+        This is the file-free building block behind :meth:`update_csv`: give it
+        what you already have and it returns just the missing rows. It is
+        equivalent to :meth:`update_observations` with ``new_only=True``.
+
+        Args:
+            existing: A long DataFrame, a CSV path, or ``None`` for a first run.
+            series_ids: Series to refresh; inferred from ``existing`` when
+                ``None``.
+            include_dimensions: Keep non-time dimension columns.
+
+        Returns:
+            Only the new rows.
+        """
+        return self.update_observations(
+            existing,
+            series_ids,
+            include_dimensions=include_dimensions,
+            new_only=True,
+        )
+
+    def update_csv(
+        self,
+        path: str | Path,
+        series_ids: int | Iterable[int] | None = None,
+        *,
+        include_dimensions: bool = False,
+    ) -> pd.DataFrame:
+        """Incrementally update a long-format CSV file in place.
+
+        On the first run (file missing) the full history is written. Later runs
+        read the file, append only observations newer than what it holds, and
+        write the merged result back. The file is left untouched when nothing is
+        new.
+
+        Args:
+            path: The CSV file to create or update.
+            series_ids: Series to refresh; required on the first run, otherwise
+                inferred from the file.
+            include_dimensions: Keep non-time dimension columns.
+
+        Returns:
+            The newly added rows (empty when the file was already current).
+        """
+        csv_path = Path(path)
+        existing: str | None = str(csv_path) if csv_path.exists() else None
+        # new_only=True fetches once and trims to just the fresh rows.
+        new_rows = self.update_observations(
+            existing,
+            series_ids,
+            include_dimensions=include_dimensions,
+            new_only=True,
+        )
+        if new_rows.empty and existing is not None:
+            # Nothing changed and the file exists: leave it as-is.
+            return new_rows
+        # Merge the fresh rows with what's on disk (if any) and rewrite the file.
+        existing_df = _load_existing(existing)
+        parts = [frame for frame in (existing_df, new_rows) if not frame.empty]
+        combined = pd.concat(parts, ignore_index=True) if parts else new_rows
+        combined = combined.sort_values(["series_id", "reference_date"]).reset_index(
+            drop=True
+        )
+        combined.to_csv(csv_path, index=False)
+        return new_rows
 
     def update_observations(
         self,
@@ -392,6 +623,56 @@ def _load_existing(existing: pd.DataFrame | str | Path | None) -> pd.DataFrame:
     # Comparisons rely on a real datetime dtype regardless of the source.
     frame["reference_date"] = pd.to_datetime(frame["reference_date"], errors="coerce")
     return frame
+
+
+def _filter_dates(
+    frame: pd.DataFrame,
+    start: str | None,
+    end: str | None,
+) -> pd.DataFrame:
+    """Restrict a long frame to a ``[start, end]`` reference-date window.
+
+    Args:
+        frame: A long frame with a datetime ``reference_date`` column.
+        start: Inclusive lower bound, or ``None``.
+        end: Inclusive upper bound, or ``None``.
+
+    Returns:
+        The filtered frame (unchanged when both bounds are ``None``).
+    """
+    if frame.empty or (start is None and end is None):
+        return frame
+    dates = frame["reference_date"]
+    # Build a boolean mask, tightening it for whichever bounds were given.
+    mask = pd.Series(data=True, index=frame.index)
+    if start is not None:
+        mask &= dates >= pd.Timestamp(start)
+    if end is not None:
+        mask &= dates <= pd.Timestamp(end)
+    return frame[mask].reset_index(drop=True)
+
+
+def _to_wide(frame: pd.DataFrame) -> pd.DataFrame:
+    """Pivot a long frame to one column per series, indexed by date.
+
+    Args:
+        frame: A long frame with ``series_id``, ``reference_date`` and
+            ``value`` columns.
+
+    Returns:
+        A wide frame: ``reference_date`` plus one value column per series id.
+    """
+    if frame.empty:
+        return frame
+    # Each (series_id, reference_date) pair is unique in long form, so "first"
+    # just returns that value; reset_index keeps the date as a column.
+    wide = frame.pivot_table(
+        index="reference_date",
+        columns="series_id",
+        values="value",
+        aggfunc="first",
+    )
+    return wide.reset_index()
 
 
 def _normalise_ids(series_ids: int | Iterable[int]) -> list[int]:

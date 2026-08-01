@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Date-range filtering (`start` / `end`) and a `wide=True` pivot (one column per
+  series id) on `BPStatClient.get_observations`.
+- `BPStatClient.to_csv` and `BPStatClient.to_excel` one-call exports (Excel via
+  the `openpyxl` engine).
+- `BPStatClient.update_csv` (incremental update of a CSV file in place) and
+  `BPStatClient.new_observations` (file-free delta), alongside the existing
+  `update_observations`.
+- Optional on-disk response cache via `cache_dir` / `cache_ttl`.
+- CLI subcommands `to-csv`, `to-excel`, `update-csv`, and `new-observations`,
+  plus `--start` / `--end` / `--wide` on `observations` and a `--cache-dir`
+  flag.
+
+### Changed
+
+- The `observations` CLI subcommand now always streams CSV to stdout; use
+  `to-csv` (or `to-excel`) to write a file.
+
 ## [0.1.0] - 2026-07-31
 
 ### Added

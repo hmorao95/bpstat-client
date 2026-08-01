@@ -17,6 +17,7 @@ dependencies = [
     "requests>=2.31.0",
     "pandas>=2.2.2",
     "fire>=0.6.0",
+    "openpyxl>=3.1.0",
     "typing-extensions>=4.15.0; python_version < '3.11'",
 ]
 
@@ -55,7 +56,7 @@ packages = ["src/bpstat"]
 
 [tool.deptry.per_rule_ignores]
 DEP001 = ["bpstat"]
-DEP002 = ["typing-extensions"]
+DEP002 = ["typing-extensions", "openpyxl"]
 DEP003 = ["bpstat"]
 DEP004 = ["pytest"]
 

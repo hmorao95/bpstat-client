@@ -21,11 +21,13 @@ that is awkward to consume directly. This wrapper handles that for you:
 - Wraps the BPstat REST API: browse domains and datasets, resolve series
   metadata, and download observations.
 - Parses the JSON-stat cube into tidy `pandas` DataFrames (`reference_date`,
-  `value`), optionally with one column per non-time dimension.
+  `value`), with optional date-range filtering, a wide pivot (one column per
+  series), or extra columns per non-time dimension.
 - Fetches each series in its own request, so a single-series cube collapses
   cleanly and values are never mis-attributed between series.
-- Incrementally updates a stored dataset: only pull observations newer than
-  what you already have.
+- Exports to CSV or Excel in one call, and updates a stored file incrementally:
+  only pull observations newer than what you already have.
+- Optional on-disk response cache, so repeat calls skip the network.
 - Exposes typed models (`Domain`, `Dataset`, `Series`) and a fully typed
   client (strict `mypy`).
 - Bilingual labels (`EN`/`PT`).
@@ -95,7 +97,8 @@ the standard table type for data work in Python.
 from bpstat import BPStatClient
 
 # Use as a context manager so the HTTP session is closed for you.
-with BPStatClient(lang="EN") as client:
+# cache_dir is optional: repeat calls within cache_ttl (24 h) skip the network.
+with BPStatClient(lang="EN", cache_dir=".bpstat-cache") as client:
     # Browse the catalogue: 77 domains, each grouping many series.
     client.get_domains()
 
@@ -105,11 +108,15 @@ with BPStatClient(lang="EN") as client:
     # Tidy long DataFrame: series_id, series_label, reference_date, value.
     client.get_observations([88877, 88878])
 
+    # Just VAT since 2000, wide (one column per series id, indexed by date).
+    client.get_observations(88877, start="2000", wide=True)
+
     # Keep the non-time dimensions as extra columns (unit, sector, ...).
     client.get_observations(88877, include_dimensions=True)
 
-    # One-liner to CSV.
-    client.get_observations(88877).to_csv("vat.csv", index=False)
+    # One-liner to CSV or Excel.
+    client.to_csv("vat.csv", 88877)
+    client.to_excel("vat.xlsx", [88877, 88878], start="2010", wide=True)
 ```
 
 What the options mean:
@@ -120,10 +127,16 @@ What the options mean:
   [BPstat site](https://bpstat.bportugal.pt/).
 - `lang` selects the label language, `"EN"` (default) or `"PT"`. It is set once
   on the client and applies to every request.
+- `start` and `end` limit the date range, for example `start="2000-01"`. They
+  accept anything pandas parses as a date and default to no bound.
+- `wide=False` (the default) gives one row per observation, easy to filter and
+  plot. `wide=True` gives one column per series id, handy for a side-by-side
+  spreadsheet.
 - `include_dimensions=False` (the default) keeps only `reference_date` and
-  `value`, which is what you want for a single series. `include_dimensions=True`
-  adds one column per non-time dimension, useful when a cube spans several
-  categories.
+  `value`. `include_dimensions=True` adds one column per non-time dimension.
+  It cannot be combined with `wide=True`.
+- `cache_dir` turns on an on-disk response cache (off by default); `cache_ttl`
+  sets its lifetime in seconds.
 
 ## Command line
 
@@ -157,17 +170,20 @@ bpstat domains
 # Show metadata (label + description) for one or more series
 bpstat series 88877 88878
 
-# Stream a series to the terminal as CSV
-bpstat observations 88877
+# Stream a series to the terminal as CSV (with optional date range / wide pivot)
+bpstat observations 88877 --start 2000 --wide
 
-# Extract to a CSV file
-bpstat observations 88877 --output vat.csv
+# Extract to a CSV or Excel file (path first, then the ids)
+bpstat to-csv vat.csv 88877 88878
+bpstat to-excel vat.xlsx 88877 --start 2010 --wide
 
-# Keep the non-time dimensions as extra columns
-bpstat observations 88877 --dimensions
+# Incrementally update a CSV, then show only what a CSV is missing
+bpstat update-csv tax.csv 88877 88878
+bpstat new-observations tax.csv
 
-# Portuguese labels: --lang is a top-level flag, before the subcommand
+# Portuguese labels / on-disk cache: constructor flags go before the subcommand
 bpstat --lang PT domains
+bpstat --cache-dir .bpstat-cache observations 88877
 ```
 
 ## Incremental updates
@@ -181,22 +197,23 @@ everything into your result each run:
   in the existing data yet are extracted in full.
 - If nothing is newer, no rows are added.
 
+`update_csv()` does this against a file for you: first run writes the full
+history, later runs append only the new month(s).
+
 ```python
 from bpstat import BPStatClient
 
 client = BPStatClient()
 
-# First run: full history, saved to disk.
-client.get_observations([88877, 88878]).to_csv("tax.csv", index=False)
-
-# Later runs: read the CSV, fetch only what's newer, write the merged result.
-updated = client.update_observations("tax.csv")
-updated.to_csv("tax.csv", index=False)
+# First run writes everything; later runs just add what's new.
+client.update_csv("tax.csv", [88877, 88878])
+new_rows = client.update_csv("tax.csv")  # returns only the rows it added
 ```
 
-`existing` accepts a long-format DataFrame, a path to a CSV written by this
-library, or `None` for a first run. The series to refresh are taken from
-`existing` unless you pass `series_ids` explicitly.
+Under the hood this is `update_observations()`, which also works on in-memory
+DataFrames. `existing` accepts a long-format DataFrame, a path to a CSV written
+by this library, or `None` for a first run; the series to refresh are taken
+from `existing` unless you pass `series_ids` explicitly.
 
 > BPstat's dataset endpoint ignores server-side date filters, so the full
 > series is fetched over the wire and trimmed client-side; the saving is in the
@@ -204,14 +221,14 @@ library, or `None` for a first run. The series to refresh are taken from
 
 ### Just the new rows
 
-If you keep your data somewhere other than a CSV, `new_only=True` is the
+If you keep your data somewhere other than a CSV, `new_observations()` is the
 file-free building block: give it what you already have and it returns *only*
 the rows you are missing (newer dates for series you track, plus every row of
 series you have never extracted).
 
 ```python
 have = my_store.load()  # any long DataFrame with [series_id, reference_date, value]
-missing = client.update_observations(have, new_only=True)
+missing = client.new_observations(have)
 my_store.append(missing)
 ```
 
