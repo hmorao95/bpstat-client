@@ -1,95 +1,112 @@
-"""Command-line interface for the :mod:`bpstat` package.
+"""Command-line interface for the :mod:`bpstat` package, powered by python-fire.
+
+`Fire <https://github.com/google/python-fire>`_ turns the :class:`BPStatCLI`
+class into a CLI: each public method becomes a subcommand and its parameters
+become flags. The ``--lang`` option is a constructor flag shared by every
+subcommand.
 
 Examples:
     List domains::
 
         bpstat domains
 
-    Download observations to CSV::
+    Show metadata for several series::
+
+        bpstat series 88877 88878
+
+    Download observations to CSV (or stream them to stdout)::
 
         bpstat observations 88877 88878 --output out.csv
+        bpstat --lang PT observations 88877
 """
 
 from __future__ import annotations
 
-import argparse
-import sys
+from typing import Any
+
+import fire
 
 from bpstat.client import BPStatClient
 
 
-def _cmd_domains(client: BPStatClient, _args: argparse.Namespace) -> int:
-    """Print every domain as ``id<TAB>label``."""
-    # Tab-separated so the output stays easy to pipe into cut/awk.
-    for domain in client.get_domains():
-        sys.stdout.write(f"{domain.id}\t{domain.label}\n")
-    return 0
+class BPStatCLI:
+    """Query the Banco de Portugal BPstat API from the command line."""
+
+    def __init__(self, lang: str = "EN") -> None:
+        """Capture options shared by every subcommand.
+
+        Args:
+            lang: Label language for all requests (``"EN"`` or ``"PT"``). Passed
+                as a top-level flag, e.g. ``bpstat --lang PT domains``.
+        """
+        # Stored privately so Fire does not expose it as its own subcommand.
+        self._lang = lang
+
+    def domains(self) -> dict[int, str]:
+        """List statistical domains.
+
+        Returns:
+            A mapping of ``domain id -> label`` that Fire renders as output.
+        """
+        with BPStatClient(lang=self._lang) as client:
+            return {domain.id: domain.label for domain in client.get_domains()}
+
+    def series(self, *series_ids: int) -> dict[int, str]:
+        """Show metadata for one or more series ids.
+
+        Args:
+            *series_ids: The series ids to look up (positional arguments).
+
+        Returns:
+            A mapping of ``series id -> "label - description"``.
+        """
+        with BPStatClient(lang=self._lang) as client:
+            return {
+                s.id: f"{s.label} - {s.description}"
+                for s in client.get_series(list(series_ids))
+            }
+
+    def observations(
+        self,
+        *series_ids: int,
+        output: str | None = None,
+        dimensions: bool = False,
+    ) -> str:
+        """Fetch observations and return them as CSV.
+
+        Args:
+            *series_ids: The series ids to fetch (positional arguments).
+            output: When given, write the CSV to this path instead of stdout.
+            dimensions: Include one column per non-time dimension.
+
+        Returns:
+            A confirmation message when ``output`` is set, otherwise the CSV
+            text itself (which Fire prints to stdout).
+        """
+        with BPStatClient(lang=self._lang) as client:
+            frame = client.get_observations(
+                list(series_ids), include_dimensions=dimensions
+            )
+        if output:
+            # Write to disk and return a short status line rather than the data.
+            frame.to_csv(output, index=False)
+            return f"Wrote {len(frame)} rows to {output}"
+        # No path: hand the CSV text back so Fire streams it to stdout.
+        return frame.to_csv(index=False)
 
 
-def _cmd_series(client: BPStatClient, args: argparse.Namespace) -> int:
-    """Print metadata for the requested series ids."""
-    for series in client.get_series(args.series_ids):
-        sys.stdout.write(f"{series.id}\t{series.label}\n\t{series.description}\n")
-    return 0
-
-
-def _cmd_observations(client: BPStatClient, args: argparse.Namespace) -> int:
-    """Fetch observations and write them to CSV (file or stdout)."""
-    frame = client.get_observations(args.series_ids, include_dimensions=args.dimensions)
-    if args.output:
-        frame.to_csv(args.output, index=False)
-        # Progress goes to stderr so it never pollutes piped CSV on stdout.
-        sys.stderr.write(f"Wrote {len(frame)} rows to {args.output}\n")
-    else:
-        # No path given: stream the CSV to stdout for piping/redirection.
-        frame.to_csv(sys.stdout, index=False)
-    return 0
-
-
-def _build_parser() -> argparse.ArgumentParser:
-    """Construct the argument parser for the CLI."""
-    parser = argparse.ArgumentParser(prog="bpstat", description=__doc__)
-    parser.add_argument("--lang", default="EN", help="Label language (EN or PT).")
-    # Each subcommand attaches its handler via set_defaults(func=...); main()
-    # then dispatches on that, so adding a command needs no central switch.
-    sub = parser.add_subparsers(dest="command", required=True)
-
-    sub.add_parser("domains", help="List statistical domains.").set_defaults(
-        func=_cmd_domains
-    )
-
-    series = sub.add_parser("series", help="Show metadata for series ids.")
-    series.add_argument("series_ids", type=int, nargs="+")
-    series.set_defaults(func=_cmd_series)
-
-    obs = sub.add_parser("observations", help="Download observations as CSV.")
-    obs.add_argument("series_ids", type=int, nargs="+")
-    obs.add_argument("-o", "--output", help="Output CSV path (default: stdout).")
-    obs.add_argument(
-        "--dimensions",
-        action="store_true",
-        help="Include one column per non-time dimension.",
-    )
-    obs.set_defaults(func=_cmd_observations)
-    return parser
-
-
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None) -> Any:
     """Entry point for the ``bpstat`` console script.
 
     Args:
-        argv: Optional argument list (defaults to ``sys.argv``).
+        argv: Optional argument list; defaults to ``sys.argv`` when ``None``.
+            Passing a list lets tests drive the CLI without touching argv.
 
     Returns:
-        Process exit code.
+        Whatever the invoked subcommand returns (also printed by Fire).
     """
-    args = _build_parser().parse_args(argv)
-    # Context manager guarantees the HTTP session is closed on every exit path.
-    with BPStatClient(lang=args.lang) as client:
-        # `func` was set by the chosen subparser's set_defaults(func=...).
-        func = args.func
-        return int(func(client, args))
+    return fire.Fire(BPStatCLI, command=argv, name="bpstat")
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()
