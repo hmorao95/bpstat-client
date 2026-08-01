@@ -1,71 +1,306 @@
 # bpstat
 
 [![CI](https://github.com/hmorao95/fetch_bpstat_pt/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/fetch_bpstat_pt/actions/workflows/ci.yml)
-[![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue)](https://www.python.org/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
-[![Checked with mypy](https://img.shields.io/badge/mypy-checked-2a6db2)](https://mypy-lang.org/)
+[![Checked with mypy](https://img.shields.io/badge/mypy-checked-2a6db2.svg)](https://mypy-lang.org/)
+[![pre-commit](https://img.shields.io/badge/pre--commit-enabled-brightgreen?logo=pre-commit)](https://github.com/pre-commit/pre-commit)
+[![Keep a Changelog](https://img.shields.io/badge/changelog-Keep%20a%20Changelog-orange.svg)](CHANGELOG.md)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-A typed Python wrapper for the [Banco de Portugal **BPstat**](https://bpstat.bportugal.pt/)
-statistics API. It resolves series metadata, downloads observations, and parses
-the JSON-stat 2.0 payloads into tidy [pandas](https://pandas.pydata.org/)
-DataFrames.
+A typed Python wrapper around the Banco de Portugal **BPstat**
+([Statistics](https://bpstat.bportugal.pt/)) data API.
 
-Managed with [uv](https://docs.astral.sh/uv/) and linted with
-[ruff](https://docs.astral.sh/ruff/).
+BPstat publishes thousands of economic and financial time series (budget
+outturn, national accounts, prices, interest rates, external statistics, and
+more) through a REST API that returns observations in the
+[JSON-stat 2.0](https://json-stat.org/) format — a compact N-dimensional cube
+that is awkward to consume directly. This wrapper handles that for you:
 
-## Install
+- Wraps the BPstat REST API: browse **domains** and **datasets**, resolve
+  **series** metadata, and download **observations**.
+- Parses the JSON-stat cube into tidy `pandas` DataFrames (`reference_date`,
+  `value`), optionally with one column per non-time dimension.
+- Fetches each series in its own request, so a single-series cube collapses
+  cleanly and values are never mis-attributed between series.
+- Incrementally updates a stored dataset: only pull observations newer than
+  what you already have.
+- Exposes typed models (`Domain`, `Dataset`, `Series`) and a fully typed
+  client (strict `mypy`).
+- Bilingual labels (`EN`/`PT`).
+
+No API key required; the data is public.
+
+## Quickstart
+
+New to Python tooling? These steps take you from nothing to a spreadsheet of
+BPstat data. You need [git](https://git-scm.com/downloads) and
+[uv](https://docs.astral.sh/uv/) (a fast Python package manager) installed.
+
+Install uv if you do not have it:
 
 ```bash
-uv sync
+# macOS / Linux
+curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 
-## Library usage
+```powershell
+# Windows (PowerShell)
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+
+Then:
+
+```bash
+# 1. Get the code
+git clone https://github.com/hmorao95/fetch_bpstat_pt.git
+cd fetch_bpstat_pt
+
+# 2. Install it (uv creates a .venv and pulls dependencies; no manual Python setup)
+uv sync
+
+# 3. See what statistical domains are available
+uv run bpstat domains
+
+# 4. Save a series (VAT, State budget outturn) to a CSV you can open in Excel
+uv run bpstat observations 88877 --output vat.csv
+```
+
+That is it. `vat.csv` now holds one row per `series_id, series_label,
+reference_date, value`.
+
+> Note: the `bpstat` command lives inside the project's `.venv`, which is why
+> each command starts with `uv run`. If you skip `uv run` and get "command not
+> found", that is the reason. To get a global command, see
+> [Command line](#command-line) below.
+
+To install the library into your own Python environment instead, use pip:
+
+```bash
+pip install .
+```
+
+Requires Python 3.10 or newer (uv installs a suitable Python for you if needed).
+
+## Usage from Python
+
+Once installed you can call the library from your own scripts. Run these with
+`uv run python your_script.py` (or `uv run python` for an interactive session).
+
+`get_observations()` returns a [pandas](https://pandas.pydata.org/) DataFrame,
+the standard table type for data work in Python.
 
 ```python
 from bpstat import BPStatClient
 
+# Use as a context manager so the HTTP session is closed for you.
 with BPStatClient(lang="EN") as client:
-    # Discover
-    domains = client.get_domains()
+    # Browse the catalogue: 77 domains, each grouping many series.
+    client.get_domains()
 
-    # Metadata
+    # Metadata for a single series (label, dataset, domains, last update).
     series = client.get_series_one(88877)
-    print(series.label, series.dataset_id, series.domain_ids)
 
-    # Observations -> tidy DataFrame (series_id, series_label, reference_date, value)
-    df = client.get_observations([88877, 88878])
-    print(df.head())
+    # Tidy long DataFrame: series_id, series_label, reference_date, value.
+    client.get_observations([88877, 88878])
+
+    # Keep the non-time dimensions as extra columns (unit, sector, ...).
+    client.get_observations(88877, include_dimensions=True)
+
+    # One-liner to CSV.
+    client.get_observations(88877).to_csv("vat.csv", index=False)
 ```
 
-Every method returns typed models (`Domain`, `Dataset`, `Series`) or a
-`pandas.DataFrame`. HTTP failures raise `BPStatHTTPError`; unknown series raise
-`SeriesNotFoundError`.
+What the options mean:
+
+- `series_ids` accepts a single id (`88877`) or a list (`[88877, 88878]`).
+  Ids are the numbers BPstat assigns to each series; find them with
+  `bpstat domains` / `bpstat series ...` or on the
+  [BPstat site](https://bpstat.bportugal.pt/).
+- `lang` selects the label language, `"EN"` (default) or `"PT"`. It is set once
+  on the client and applies to every request.
+- `include_dimensions=False` (the default) keeps only `reference_date` and
+  `value`, which is what you want for a single series. `include_dimensions=True`
+  adds one column per non-time dimension, useful when a cube spans several
+  categories.
 
 ## Command line
 
+The CLI is generated from the library with
+[python-fire](https://github.com/google/python-fire): each method becomes a
+subcommand and each parameter becomes a flag, so there is no separate set of
+options to learn. Run `bpstat --help` to see them all.
+
+Inside a uv project the console script lives in `.venv`, so call it with
+`uv run` (or activate the venv first). `python -m bpstat` works too:
+
 ```bash
 uv run bpstat domains
-uv run bpstat series 88877 88878
-uv run bpstat observations 88877 88878 --output vat.csv
 ```
+
+To make the command available everywhere (outside this project, on your PATH),
+install it as a uv tool once:
+
+```bash
+uv tool install .
+bpstat domains
+```
+
+The examples below use the bare command; prefix them with `uv run` if you have
+not installed the tool globally.
+
+```bash
+# List every statistical domain as {id: label}
+bpstat domains
+
+# Show metadata (label + description) for one or more series
+bpstat series 88877 88878
+
+# Stream a series to the terminal as CSV
+bpstat observations 88877
+
+# Extract to a CSV file
+bpstat observations 88877 --output vat.csv
+
+# Keep the non-time dimensions as extra columns
+bpstat observations 88877 --dimensions
+
+# Portuguese labels: --lang is a top-level flag, before the subcommand
+bpstat --lang PT domains
+```
+
+## Incremental updates
+
+`update_observations()` keeps a stored dataset current without re-downloading
+everything into your result each run:
+
+- First run (no existing data) extracts the full history.
+- Later runs read what you already have, compute the latest `reference_date`
+  per series, and keep only the rows **newer** than that. Series that are not
+  in the existing data yet are extracted in full.
+- If nothing is newer, no rows are added.
+
+```python
+from bpstat import BPStatClient
+
+client = BPStatClient()
+
+# First run: full history, saved to disk.
+client.get_observations([88877, 88878]).to_csv("tax.csv", index=False)
+
+# Later runs: read the CSV, fetch only what's newer, write the merged result.
+updated = client.update_observations("tax.csv")
+updated.to_csv("tax.csv", index=False)
+```
+
+`existing` accepts a long-format DataFrame, a path to a CSV written by this
+library, or `None` for a first run. The series to refresh are taken from
+`existing` unless you pass `series_ids` explicitly.
+
+> BPstat's dataset endpoint ignores server-side date filters, so the full
+> series is fetched over the wire and trimmed client-side; the saving is in the
+> rows returned/appended, not in bandwidth.
+
+### Just the new rows
+
+If you keep your data somewhere other than a CSV, `new_only=True` is the
+file-free building block: give it what you already have and it returns *only*
+the rows you are missing (newer dates for series you track, plus every row of
+series you have never extracted).
+
+```python
+have = my_store.load()  # any long DataFrame with [series_id, reference_date, value]
+missing = client.update_observations(have, new_only=True)
+my_store.append(missing)
+```
+
+This works on the tidy long format; each stored series is assumed contiguous up
+to its latest date (gaps below that maximum are not backfilled).
+
+See [`examples/quickstart.py`](examples/quickstart.py) for a runnable,
+commented walkthrough (`uv run python examples/quickstart.py`).
+
+## What's available
+
+The full BPstat catalogue: **77 statistical domains** covering thousands of
+series, updated on the Bank's schedule. A few examples to get started:
+
+| Domain | Examples |
+|---|---|
+| Budget Outturn | Value added tax (`88877`), Personal income tax (`88878`) |
+| Prices | Consumer price index, Harmonised index of consumer prices |
+| National accounts | GDP and main expenditure components |
+| Monetary & financial | Interest rates, deposits, loans |
+| External statistics | Balance of payments, international investment position |
+
+Run `bpstat domains` for the full list of domains, then use the
+[BPstat site](https://bpstat.bportugal.pt/) or `bpstat series <ids>` to find the
+numeric ids of the series you want.
 
 ## Development
 
+Managed with [uv](https://docs.astral.sh/uv/). The package lives under a `src/`
+layout (`src/bpstat/`) and tests under `tests/`.
+
 ```bash
-uv sync                 # install project + dev dependencies
-uv run ruff check .     # lint
-uv run ruff format .    # format
-uv run mypy             # type-check
-uv run pytest           # tests (offline; HTTP is mocked)
+uv sync                     # create .venv and install deps (dev + typing groups)
+uv run ruff check .         # lint
+uv run ruff format .        # format
+uv run mypy                 # strict type checking
+uv run pytest               # tests + coverage (network-mocked, no downloads)
 ```
 
-## How it works
+Full quality gate (mirrors CI):
 
-BPstat serves observations in [JSON-stat 2.0](https://json-stat.org/): values
-live in one flat array whose position encodes the coordinate in an
-N-dimensional cube (row-major, last dimension fastest). `get_observations`
-resolves each series' domain and dataset, fetches the cube, and unrolls it into
-long format via `bpstat.jsonstat.jsonstat_to_dataframe`.
+```bash
+uv run ruff check . && uv run ruff format --check src tests examples
+uv run deptry src
+uv run interrogate -c pyproject.toml src   # docstring coverage >= 95%
+uv run mypy
+uv run pytest
 ```
+
+[pre-commit](https://pre-commit.com/) runs ruff, mypy, and the standard file
+hygiene checks on every commit:
+
+```bash
+uv run pre-commit install       # one-time, enables the git hook
+uv run pre-commit run --all-files
+```
+
+CI (`.github/workflows/ci.yml`) runs lint + type-check on Python 3.10 and the
+test suite across Python 3.10–3.12 on every push and pull request.
+
+### Build
+
+Build the sdist and wheel with uv:
+
+```bash
+uv build
+```
+
+Tagged releases (`v*`) ship the built wheel and sdist as attachments on the
+corresponding [GitHub release](https://github.com/hmorao95/fetch_bpstat_pt/releases).
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) for release notes (Keep a Changelog format).
+
+## Citation
+
+If you use this wrapper in your work, please cite it (see
+[CITATION.cff](CITATION.cff); GitHub renders a "Cite this repository" button):
+
+> Morão, H. (2026). *bpstat* (v0.1.0) [Software].
+> https://github.com/hmorao95/fetch_bpstat_pt
+
+Please also credit the underlying data source, BPstat — Banco de Portugal.
+
+## Data source & license
+
+Data is published by **Banco de Portugal** through
+[BPstat](https://bpstat.bportugal.pt/); consult the portal for its terms of use
+and attribution requirements.
+
+This wrapper code is released under the [MIT License](LICENSE).
