@@ -309,7 +309,7 @@ See [CHANGELOG.md](CHANGELOG.md) for release notes (Keep a Changelog format).
 If you use this wrapper in your work, please cite it (see
 [CITATION.cff](CITATION.cff); GitHub renders a "Cite this repository" button):
 
-> Morão, H. (2026). *bpstat* (v0.1.0) [Software].
+> Morão, H. (2026). *bpstat* (v0.2.0) [Software].
 > https://github.com/hmorao95/fetch_bpstat_pt
 
 Please also credit the underlying data source, BPstat (Banco de Portugal).

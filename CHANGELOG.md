@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-08-01
+
 ### Added
 
 - Date-range filtering (`start` / `end`) and a `wide=True` pivot (one column per
@@ -47,5 +49,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Test suite (48 tests) with mocked HTTP, and a GitHub Actions CI workflow
   running ruff, mypy, and pytest across Python 3.10–3.12.
 
-[Unreleased]: https://github.com/hmorao95/fetch_bpstat_pt/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/hmorao95/fetch_bpstat_pt/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/hmorao95/fetch_bpstat_pt/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/hmorao95/fetch_bpstat_pt/releases/tag/v0.1.0

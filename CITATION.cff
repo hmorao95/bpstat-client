@@ -10,8 +10,8 @@ authors:
   - family-names: "Morão"
     given-names: "Hugo"
     email: "hfmorao@gmail.com"
-version: "0.1.0"
-date-released: "2026-07-31"
+version: "0.2.0"
+date-released: "2026-08-01"
 license: MIT
 repository-code: "https://github.com/hmorao95/fetch_bpstat_pt"
 url: "https://github.com/hmorao95/fetch_bpstat_pt"
