@@ -63,9 +63,12 @@ class BPStatClient:
             session: An existing :class:`requests.Session` to reuse. When
                 omitted, the client creates and owns one.
         """
+        # Strip a trailing slash so path joins never produce a double slash.
         self.base_url = base_url.rstrip("/")
         self.lang = lang
         self.timeout = timeout
+        # Reuse the caller's session when given (enables shared pools/retries);
+        # otherwise create one we own and are responsible for closing.
         self._session = session or requests.Session()
         self._owns_session = session is None
 
@@ -97,10 +100,14 @@ class BPStatClient:
         Raises:
             BPStatHTTPError: If the response status is not a success code.
         """
+        # lstrip so an accidental leading slash on `path` doesn't double up.
         url = f"{self.base_url}/{path.lstrip('/')}"
+        # `lang` is sent on every request; caller params can override/extend it.
         query = {"lang": self.lang, **(params or {})}
         response = self._session.get(url, params=query, timeout=self.timeout)
         if not response.ok:
+            # Wrap transport-level failures in our own type, keeping a short
+            # slice of the body (full HTML error pages would be noise).
             raise BPStatHTTPError(
                 response.status_code, response.url, response.text[:200]
             )
@@ -142,6 +149,7 @@ class BPStatClient:
             requested order. Unknown ids are silently skipped by the API.
         """
         ids = _normalise_ids(series_ids)
+        # The API takes a single comma-separated `series_ids` query parameter.
         payload = self._get("/series/", {"series_ids": ",".join(map(str, ids))})
         return [Series.from_dict(item) for item in payload]
 
@@ -221,27 +229,36 @@ class BPStatClient:
             SeriesNotFoundError: If a requested id has no metadata.
         """
         ids = _normalise_ids(series_ids)
+        # Resolve all metadata in one request, then index by id for O(1) lookup
+        # while iterating `ids` in the caller's requested order.
         metadata = {s.id: s for s in self.get_series(ids)}
 
         frames: list[pd.DataFrame] = []
         for series_id in ids:
             series = metadata.get(series_id)
             if series is None:
+                # The API silently drops unknown ids; surface that explicitly.
                 raise SeriesNotFoundError(series_id)
             domain_id = series.primary_domain_id
             if domain_id is None:
+                # No domain means no observations endpoint to hit; skip it.
                 continue
+            # One request per series: a single-series cube collapses every
+            # non-time dimension to size 1, so values map cleanly to this id
+            # (requesting several at once would interleave them ambiguously).
             payload = self.get_dataset_jsonstat(domain_id, series.dataset_id, series_id)
             frame = jsonstat_to_dataframe(
                 payload, include_dimensions=include_dimensions
             )
             if frame.empty:
                 continue
+            # Prepend identity columns so the concatenated frame is self-describing.
             frame.insert(0, "series_label", series.label)
             frame.insert(0, "series_id", series.id)
             frames.append(frame)
 
         if not frames:
+            # Return an empty but correctly-typed frame rather than a bare one.
             return pd.DataFrame(
                 columns=["series_id", "series_label", "reference_date", "value"]
             )
@@ -320,6 +337,8 @@ class BPStatClient:
         # Drop anything not strictly newer than the per-series cutoff. Series
         # with no cutoff (never seen before) are kept in full.
         if not fresh.empty and last_seen:
+            # Map each row to its series' cutoff (NaT for never-seen series);
+            # keep rows with no cutoff, or strictly after it (boundary excluded).
             cutoff = fresh["series_id"].map(last_seen)
             keep = cutoff.isna() | (fresh["reference_date"] > cutoff)
             fresh = fresh[keep].reset_index(drop=True)
@@ -384,6 +403,8 @@ def _normalise_ids(series_ids: int | Iterable[int]) -> list[int]:
     Returns:
         A list of integer ids.
     """
+    # A lone int is the common case; wrap it so callers can pass either form.
     if isinstance(series_ids, int):
         return [series_ids]
+    # Otherwise coerce each element (e.g. numpy ints from a DataFrame) to int.
     return [int(sid) for sid in series_ids]

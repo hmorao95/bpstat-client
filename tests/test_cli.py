@@ -11,6 +11,7 @@ from bpstat.__main__ import main
 @responses.activate
 def test_cli_domains(base_url, capsys):
     """``bpstat domains`` prints one ``id<TAB>label`` line per domain."""
+    # Stub the domains endpoint with two records.
     responses.get(
         f"{base_url}/domains/",
         json=[
@@ -19,8 +20,10 @@ def test_cli_domains(base_url, capsys):
         ],
     )
 
+    # Drive the CLI exactly as the console script would (no sys.argv).
     exit_code = main(["domains"])
 
+    # Each domain is rendered as a tab-separated line on stdout.
     out = capsys.readouterr().out
     assert exit_code == 0
     assert "1\tPublic finance" in out
@@ -32,8 +35,10 @@ def test_cli_series(base_url, series_meta, capsys):
     """``bpstat series <id>`` prints the label and description."""
     responses.get(f"{base_url}/series/", json=[series_meta])
 
+    # The id is a string on the command line; argparse coerces it to int.
     exit_code = main(["series", "88877"])
 
+    # Both the label line and the indented description line are printed.
     out = capsys.readouterr().out
     assert exit_code == 0
     assert "88877\tValue added tax" in out
@@ -77,8 +82,10 @@ def test_cli_lang_flag_is_forwarded(base_url):
     """The global ``--lang`` flag reaches the underlying request."""
     responses.get(f"{base_url}/domains/", json=[])
 
+    # --lang is a top-level flag, placed before the subcommand.
     main(["--lang", "PT", "domains"])
 
+    # It must propagate to the client and onto the outgoing query string.
     assert "lang=PT" in responses.calls[0].request.url
 
 

@@ -20,6 +20,7 @@ from bpstat.client import BPStatClient
 
 def _cmd_domains(client: BPStatClient, _args: argparse.Namespace) -> int:
     """Print every domain as ``id<TAB>label``."""
+    # Tab-separated so the output stays easy to pipe into cut/awk.
     for domain in client.get_domains():
         sys.stdout.write(f"{domain.id}\t{domain.label}\n")
     return 0
@@ -37,8 +38,10 @@ def _cmd_observations(client: BPStatClient, args: argparse.Namespace) -> int:
     frame = client.get_observations(args.series_ids, include_dimensions=args.dimensions)
     if args.output:
         frame.to_csv(args.output, index=False)
+        # Progress goes to stderr so it never pollutes piped CSV on stdout.
         sys.stderr.write(f"Wrote {len(frame)} rows to {args.output}\n")
     else:
+        # No path given: stream the CSV to stdout for piping/redirection.
         frame.to_csv(sys.stdout, index=False)
     return 0
 
@@ -47,6 +50,8 @@ def _build_parser() -> argparse.ArgumentParser:
     """Construct the argument parser for the CLI."""
     parser = argparse.ArgumentParser(prog="bpstat", description=__doc__)
     parser.add_argument("--lang", default="EN", help="Label language (EN or PT).")
+    # Each subcommand attaches its handler via set_defaults(func=...); main()
+    # then dispatches on that, so adding a command needs no central switch.
     sub = parser.add_subparsers(dest="command", required=True)
 
     sub.add_parser("domains", help="List statistical domains.").set_defaults(
@@ -79,7 +84,9 @@ def main(argv: list[str] | None = None) -> int:
         Process exit code.
     """
     args = _build_parser().parse_args(argv)
+    # Context manager guarantees the HTTP session is closed on every exit path.
     with BPStatClient(lang=args.lang) as client:
+        # `func` was set by the chosen subparser's set_defaults(func=...).
         func = args.func
         return int(func(client, args))
 

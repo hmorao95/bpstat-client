@@ -36,14 +36,18 @@ class Domain:
             The parsed domain.
         """
         return cls(
+            # Some endpoints return ids as strings; normalise to int here.
             id=int(data["id"]),
+            # Text fields default to "" so downstream string ops never see None.
             label=data.get("label", ""),
             short_label=data.get("short_label", ""),
             description=data.get("description", ""),
+            # Top-level domains have no parent, so leave this None when absent.
             parent_id=data.get("parent_id"),
             has_series=bool(data.get("has_series")),
             num_series=int(data.get("num_series", 0)),
             num_datasets=int(data.get("num_datasets", 0)),
+            # Stash the untouched payload for fields not surfaced as attributes.
             raw=data,
         )
 
@@ -70,8 +74,10 @@ class Dataset:
             The parsed dataset.
         """
         return cls(
+            # Dataset ids are opaque hex strings; keep them as-is (as str).
             id=str(data["id"]),
             label=data.get("label", ""),
+            # The datasets endpoint omits the owning domain, so it is passed in.
             domain_id=domain_id,
             num_series=int(data.get("num_series", 0)),
             raw=data,
@@ -107,7 +113,9 @@ class Series:
             short_label=data.get("short_label", ""),
             description=data.get("description", ""),
             dataset_id=str(data.get("dataset_id", "")),
+            # A series can belong to several domains; coerce each id to int.
             domain_ids=[int(d) for d in data.get("domain_ids", [])],
+            # ISO timestamp of the latest observation refresh; may be absent.
             obs_updated_at=data.get("obs_updated_at"),
             raw=data,
         )
@@ -115,4 +123,5 @@ class Series:
     @property
     def primary_domain_id(self) -> int | None:
         """The first domain id, or ``None`` when the series has none."""
+        # Observations are fetched under one domain; the first is the canonical one.
         return self.domain_ids[0] if self.domain_ids else None

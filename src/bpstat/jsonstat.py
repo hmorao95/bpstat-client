@@ -35,7 +35,9 @@ def _category_index_to_key(category: Mapping[str, Any]) -> dict[int, str]:
     """
     index = category.get("index", {})
     if isinstance(index, dict):
+        # Object form is ``{key: position}``; invert it to ``{position: key}``.
         return {int(pos): key for key, pos in index.items()}
+    # Array form is already ordered by position, so enumerate gives the map.
     return dict(enumerate(index))
 
 
@@ -113,15 +115,20 @@ def _cube_to_rows(
     """
     rows: list[dict[str, Any]] = []
     for flat_idx, value in value_items:
+        # Null observations carry no information; drop them entirely.
         if value is None:
             continue
+        # Turn the flat position back into one category index per dimension.
         coords = _decode_coordinates(flat_idx, sizes)
         row: dict[str, Any] = {"value": value}
         for dim_id, pos in zip(dim_ids, coords, strict=False):
+            # Fall back to the raw position if a label is somehow missing.
             label = pos_to_label.get(dim_id, {}).get(pos, str(pos))
             if dim_id == date_dim:
+                # The time axis becomes the reference_date column...
                 row["reference_date"] = label
             elif include_dimensions:
+                # ...other dimensions are kept only when explicitly requested.
                 row[dim_id] = label
         rows.append(row)
     return rows
@@ -151,9 +158,11 @@ def jsonstat_to_dataframe(
     if not raw_values:
         return pd.DataFrame(columns=["reference_date", "value"])
 
+    # `id` and `size` are parallel: dim_ids[i] has sizes[i] categories.
     dim_ids: list[str] = list(data.get("id", []))
     sizes: list[int] = list(data.get("size", []))
     pos_to_label = _build_position_labels(dim_ids, data.get("dimension", {}))
+    # Find the time axis (usually "reference_date") to route into its own column.
     date_dim = next((d for d in dim_ids if d in _DATE_DIM_CANDIDATES), None)
 
     rows = _cube_to_rows(
@@ -167,11 +176,13 @@ def jsonstat_to_dataframe(
 
     frame = pd.DataFrame(rows)
     if "reference_date" in frame.columns:
+        # Parse dates (unparseable labels become NaT) and order chronologically.
         frame["reference_date"] = pd.to_datetime(
             frame["reference_date"], errors="coerce"
         )
         frame = frame.sort_values("reference_date").reset_index(drop=True)
 
+    # Put reference_date and value first, keeping any dimension columns after.
     ordered = [c for c in ("reference_date", "value") if c in frame.columns]
     rest = [c for c in frame.columns if c not in ordered]
     return frame[ordered + rest]
@@ -189,9 +200,12 @@ def _decode_coordinates(flat_idx: int, sizes: list[int]) -> list[int]:
     """
     coords = [0] * len(sizes)
     remainder = flat_idx
+    # Walk axes from last to first because the last dimension varies fastest;
+    # each step peels off one coordinate via divmod against that axis' size.
     for axis in range(len(sizes) - 1, -1, -1):
         size = sizes[axis]
         if size <= 0:
+            # Guard against a degenerate zero-sized axis (avoids modulo by zero).
             continue
         coords[axis] = remainder % size
         remainder //= size

@@ -18,8 +18,11 @@ class BPStatHTTPError(BPStatError):
             url: URL that produced the error.
             message: Optional detail extracted from the response body.
         """
+        # Keep the status code and URL as attributes so callers can branch on
+        # them programmatically instead of parsing the formatted message.
         self.status_code = status_code
         self.url = url
+        # Only append the body detail when there is one, to avoid a dangling ": ".
         detail = f": {message}" if message else ""
         super().__init__(f"BPstat request to {url} failed [{status_code}]{detail}")
 
@@ -33,5 +36,6 @@ class SeriesNotFoundError(BPStatError):
         Args:
             series_id: The series identifier that could not be resolved.
         """
+        # Retained so callers catching the error know which id was missing.
         self.series_id = series_id
         super().__init__(f"No metadata returned for series id {series_id}")

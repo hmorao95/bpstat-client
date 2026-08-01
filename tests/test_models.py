@@ -29,12 +29,13 @@ def test_domain_from_dict_full():
 
 def test_domain_from_dict_defaults():
     """Missing optional keys fall back to safe defaults."""
+    # Only the required id is supplied; everything else should default.
     domain = Domain.from_dict({"id": 1})
 
-    assert not domain.label
-    assert domain.parent_id is None
-    assert domain.has_series is False
-    assert domain.num_datasets == 0
+    assert not domain.label  # missing text -> ""
+    assert domain.parent_id is None  # no parent key -> None
+    assert domain.has_series is False  # falsy default, not a KeyError
+    assert domain.num_datasets == 0  # missing count -> 0
 
 
 def test_dataset_from_dict_injects_domain():
@@ -66,6 +67,7 @@ def test_series_primary_domain_none_when_empty():
     """A series with no domains reports ``None`` as its primary domain."""
     series = Series.from_dict({"id": 1, "domain_ids": []})
 
+    # Empty domain list must not raise (no IndexError) — it returns None.
     assert series.primary_domain_id is None
 
 
