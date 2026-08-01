@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-08-01
+
+### Fixed
+
+- `get_observations(end=...)` now expands a partial `end` (e.g. `"2025"` or
+  `"2025-06"`) to the end of that period. Because BPstat stamps observations at
+  period end, the previous behaviour compared against the period *start* and
+  silently dropped the final period(s).
+- A non-positive `cache_ttl` now deterministically bypasses the cache instead of
+  depending on file-mtime versus `time.time()` resolution.
+
 ## [0.2.0] - 2026-08-01
 
 ### Added
@@ -49,6 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Test suite (48 tests) with mocked HTTP, and a GitHub Actions CI workflow
   running ruff, mypy, and pytest across Python 3.10–3.12.
 
-[Unreleased]: https://github.com/hmorao95/fetch_bpstat_pt/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/hmorao95/fetch_bpstat_pt/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/hmorao95/fetch_bpstat_pt/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/hmorao95/fetch_bpstat_pt/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/hmorao95/fetch_bpstat_pt/releases/tag/v0.1.0
