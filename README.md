@@ -15,11 +15,11 @@ A typed Python wrapper around the Banco de Portugal **BPstat**
 BPstat publishes thousands of economic and financial time series (budget
 outturn, national accounts, prices, interest rates, external statistics, and
 more) through a REST API that returns observations in the
-[JSON-stat 2.0](https://json-stat.org/) format — a compact N-dimensional cube
+[JSON-stat 2.0](https://json-stat.org/) format: a compact N-dimensional cube
 that is awkward to consume directly. This wrapper handles that for you:
 
-- Wraps the BPstat REST API: browse **domains** and **datasets**, resolve
-  **series** metadata, and download **observations**.
+- Wraps the BPstat REST API: browse domains and datasets, resolve series
+  metadata, and download observations.
 - Parses the JSON-stat cube into tidy `pandas` DataFrames (`reference_date`,
   `value`), optionally with one column per non-time dimension.
 - Fetches each series in its own request, so a single-series cube collapses
@@ -295,7 +295,7 @@ If you use this wrapper in your work, please cite it (see
 > Morão, H. (2026). *bpstat* (v0.1.0) [Software].
 > https://github.com/hmorao95/fetch_bpstat_pt
 
-Please also credit the underlying data source, BPstat — Banco de Portugal.
+Please also credit the underlying data source, BPstat (Banco de Portugal).
 
 ## Data source & license
 
