@@ -38,6 +38,30 @@ def test_end_filter(base_url, series_meta, jsonstat_payload):
 
 
 @responses.activate
+def test_end_filter_partial_date_covers_whole_period(
+    base_url, series_meta, jsonstat_payload
+):
+    """A partial `end` includes period-end-dated rows within that period.
+
+    BPstat stamps observations at period end (e.g. 2020-12-31), so ``end="2020"``
+    must keep all of 2020, not stop at 2020-01-01.
+    """
+    # Two year/quarter-end dates, both inside 2020.
+    jsonstat_payload["dimension"]["reference_date"]["category"] = {
+        "index": {"2020-06": 0, "2020-12": 1},
+        "label": {"2020-06": "2020-06-30", "2020-12": "2020-12-31"},
+    }
+    _mock_one_series(base_url, series_meta, jsonstat_payload)
+
+    through_2020 = BPStatClient().get_observations(88877, end="2020")
+    through_june = BPStatClient().get_observations(88877, end="2020-06")
+
+    # end="2020" keeps both period-end rows; end="2020-06" keeps only June.
+    assert len(through_2020) == 2
+    assert through_june["reference_date"].tolist() == [pd.Timestamp("2020-06-30")]
+
+
+@responses.activate
 def test_wide_pivot(base_url, series_meta, series_meta_2, jsonstat_payload):
     """`wide=True` gives one column per series id, indexed by date."""
     responses.get(f"{base_url}/series/", json=[series_meta, series_meta_2])

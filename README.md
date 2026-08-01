@@ -128,7 +128,9 @@ What the options mean:
 - `lang` selects the label language, `"EN"` (default) or `"PT"`. It is set once
   on the client and applies to every request.
 - `start` and `end` limit the date range, for example `start="2000-01"`. They
-  accept anything pandas parses as a date and default to no bound.
+  accept anything pandas parses as a date and default to no bound. A partial
+  `end` covers the whole period, so `end="2025"` includes all of 2025 (BPstat
+  stamps observations at period end).
 - `wide=False` (the default) gives one row per observation, easy to filter and
   plot. `wide=True` gives one column per series id, handy for a side-by-side
   spreadsheet.

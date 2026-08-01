@@ -166,7 +166,10 @@ class BPStatClient:
         Returns:
             The decoded payload on a fresh hit, otherwise ``None``.
         """
-        if cache_file is None or not cache_file.exists():
+        # A non-positive TTL means "never serve from cache"; treat it as a miss
+        # directly rather than relying on `age >= ttl`, which is fragile when
+        # the file mtime and ``time.time()`` differ by less than one tick.
+        if cache_file is None or self._cache_ttl <= 0 or not cache_file.exists():
             return None
         age = time.time() - cache_file.stat().st_mtime
         if age >= self._cache_ttl:
@@ -646,10 +649,34 @@ def _filter_dates(
     # Build a boolean mask, tightening it for whichever bounds were given.
     mask = pd.Series(data=True, index=frame.index)
     if start is not None:
+        # A partial `start` (e.g. "2025") resolves to the start of the period,
+        # which is already the inclusive lower bound we want.
         mask &= dates >= pd.Timestamp(start)
     if end is not None:
-        mask &= dates <= pd.Timestamp(end)
+        # A partial `end` must expand to the *end* of its period; otherwise
+        # "2025" would mean 2025-01-01 and exclude period-end-dated rows (BPstat
+        # observations are stamped at month/quarter/year end).
+        mask &= dates <= _period_end(end)
     return frame[mask].reset_index(drop=True)
+
+
+def _period_end(value: str) -> pd.Timestamp:
+    """Expand a (possibly partial) date to the last instant of its period.
+
+    ``"2025"`` becomes ``2025-12-31 23:59:59...``, ``"2025-06"`` becomes the end
+    of June, and a full date is returned as the end of that day. Values pandas
+    cannot read as a period fall back to a plain timestamp.
+
+    Args:
+        value: A year, month, or date string.
+
+    Returns:
+        The inclusive upper bound for ``value``.
+    """
+    try:
+        return pd.Period(value).end_time
+    except (ValueError, pd.errors.OutOfBoundsDatetime):
+        return pd.Timestamp(value)
 
 
 def _to_wide(frame: pd.DataFrame) -> pd.DataFrame:
