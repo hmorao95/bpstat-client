@@ -22,9 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   observations newer than those already held, accepting a DataFrame, a CSV
   path, or none, and extracting unseen series in full.
 - Typed models `Domain`, `Dataset`, and `Series`.
-- `bpstat` command-line interface with `domains`, `series`, and `observations`
-  subcommands.
-- Test suite (47 tests) with mocked HTTP, and a GitHub Actions CI workflow
+- `bpstat` command-line interface, built with
+  [python-fire](https://github.com/google/python-fire), exposing `domains`,
+  `series`, and `observations` subcommands and a global `--lang` flag.
+- Test suite (48 tests) with mocked HTTP, and a GitHub Actions CI workflow
   running ruff, mypy, and pytest across Python 3.10–3.12.
 
 [Unreleased]: https://github.com/hmorao95/fetch_bpstat_pt/compare/v0.1.0...HEAD
