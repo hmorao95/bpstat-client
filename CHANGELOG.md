@@ -7,6 +7,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `py.typed` marker, so type checkers use the package's inline annotations
+  (PEP 561).
+- `AGENTS.md` and `CLAUDE.md` with the contributor and agent conventions.
+- `.github/workflows/publish.yml`: on a published GitHub release, checks that the
+  tag, `pyproject.toml` and `CITATION.cff` versions agree, builds with uv and
+  uploads to PyPI via Trusted Publishing.
+- Tests that the version agrees across `pyproject.toml`, `CITATION.cff`,
+  `bpstat.__version__` and the README citation, that `py.typed` ships, and that
+  the CLI exits cleanly on an API error.
+- `ty check` alongside mypy, in CI and pre-commit; `ty` joins the `typing`
+  dependency group.
+
+### Changed
+
+- The CLI now imports python-fire lazily inside `main()`, so importing
+  `bpstat.__main__` no longer loads Fire.
+- The CLI prints a one-line `Error: ...` message and exits with status 1 on a
+  `BPStatError` or `ValueError`, instead of a traceback.
+- Tooling aligned with the owner's reference wrapper (`eia-api`): the ruff rule
+  set adds `DOC`, `PT`, `T10` and uses `TC` (was `TCH`), with fewer and narrower
+  ignores; `docstring-code-format` is on; codespell is configured in
+  `pyproject.toml`; interrogate also covers `tests/`; mypy no longer pins
+  `python_version`; typing stubs moved to a `typing` dependency group, both
+  groups installed by default (`[tool.uv] default-groups`).
+- CI runs ruff, ruff format, codespell, deptry, interrogate, mypy, ty and pytest
+  on Python 3.10, and pytest on 3.11 and 3.12.
+- Pre-commit uses the upstream pre-commit-hooks, ruff and codespell hooks, and
+  runs mypy and ty through uv.
+- README restructured (Installation, Usage, Command line, Development,
+  Citation, License). The quickstart no longer shows the removed
+  `observations --output` flag; it uses `to-csv`.
+- Removed the unused `dead`, `pytest-mock` and `pre-commit-hooks` dev
+  dependencies.
+
 ## [0.2.1] - 2026-08-01
 
 ### Fixed

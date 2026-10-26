@@ -29,18 +29,16 @@ that is awkward to consume directly. This wrapper handles that for you:
   only pull observations newer than what you already have.
 - Optional on-disk response cache, so repeat calls skip the network.
 - Exposes typed models (`Domain`, `Dataset`, `Series`) and a fully typed
-  client (strict `mypy`).
+  client (strict `mypy` and `ty`, PEP 561 `py.typed`).
 - Bilingual labels (`EN`/`PT`).
 
 No API key required; the data is public.
 
-## Quickstart
+## Installation
 
-New to Python tooling? These steps take you from nothing to a spreadsheet of
-BPstat data. You need [git](https://git-scm.com/downloads) and
-[uv](https://docs.astral.sh/uv/) (a fast Python package manager) installed.
-
-Install uv if you do not have it:
+You need [git](https://git-scm.com/downloads) and
+[uv](https://docs.astral.sh/uv/) (a fast Python package manager). Install uv if
+you do not have it:
 
 ```bash
 # macOS / Linux
@@ -52,40 +50,33 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
 ```
 
-Then:
+Then clone and install (uv creates a `.venv` and installs a suitable Python if
+needed; Python 3.10 or newer is required):
 
 ```bash
-# 1. Get the code
 git clone https://github.com/hmorao95/fetch_bpstat_pt.git
 cd fetch_bpstat_pt
-
-# 2. Install it (uv creates a .venv and pulls dependencies; no manual Python setup)
 uv sync
-
-# 3. See what statistical domains are available
-uv run bpstat domains
-
-# 4. Save a series (VAT, State budget outturn) to a CSV you can open in Excel
-uv run bpstat observations 88877 --output vat.csv
 ```
 
-That is it. `vat.csv` now holds one row per `series_id, series_label,
-reference_date, value`.
-
-> Note: the `bpstat` command lives inside the project's `.venv`, which is why
-> each command starts with `uv run`. If you skip `uv run` and get "command not
-> found", that is the reason. To get a global command, see
-> [Command line](#command-line) below.
-
-To install the library into your own Python environment instead, use pip:
+Try it: list the statistical domains, then save a series (VAT, State budget
+outturn) to a CSV you can open in Excel.
 
 ```bash
-pip install .
+uv run bpstat domains
+uv run bpstat to-csv vat.csv 88877
 ```
 
-Requires Python 3.10 or newer (uv installs a suitable Python for you if needed).
+`vat.csv` now holds one row per `series_id, series_label, reference_date,
+value`.
 
-## Usage from Python
+To use the library from another uv project, add it as a dependency:
+
+```bash
+uv add git+https://github.com/hmorao95/fetch_bpstat_pt.git
+```
+
+## Usage
 
 Once installed you can call the library from your own scripts. Run these with
 `uv run python your_script.py` (or `uv run python` for an interactive session).
@@ -188,6 +179,9 @@ bpstat --lang PT domains
 bpstat --cache-dir .bpstat-cache observations 88877
 ```
 
+An API failure or invalid argument prints a one-line `Error: ...` message and
+exits with status 1.
+
 ## Incremental updates
 
 `update_observations()` keeps a stored dataset current without re-downloading
@@ -259,67 +253,46 @@ numeric ids of the series you want.
 
 ## Development
 
-Managed with [uv](https://docs.astral.sh/uv/). The package lives under a `src/`
-layout (`src/bpstat/`) and tests under `tests/`.
+See [AGENTS.md](AGENTS.md) for the conventions and the full quality gate, which
+CI (`.github/workflows/ci.yml`) runs on every push and pull request:
 
 ```bash
-uv sync                     # create .venv and install deps (dev + typing groups)
-uv run ruff check .         # lint
-uv run ruff format .        # format
-uv run mypy                 # strict type checking
-uv run pytest               # tests + coverage (network-mocked, no downloads)
+uv sync                                            # .venv with the dev + typing groups
+uv run ruff check .                                # lint
+uv run ruff format --check .                       # formatting
+uv run codespell src tests README.md CHANGELOG.md  # spelling
+uv run deptry src                                  # dependency hygiene
+uv run interrogate -c pyproject.toml src tests     # docstring coverage >= 95%
+uv run mypy                                        # strict type checking
+uv run ty check                                    # second type checker
+uv run pytest                                      # tests + coverage
 ```
 
-Full quality gate (mirrors CI):
+The tests stub every HTTP call with [`responses`](https://github.com/getsentry/responses)
+and never touch the BPstat API.
 
-```bash
-uv run ruff check . && uv run ruff format --check src tests examples
-uv run deptry src
-uv run interrogate -c pyproject.toml src   # docstring coverage >= 95%
-uv run mypy
-uv run pytest
-```
-
-[pre-commit](https://pre-commit.com/) runs ruff, mypy, and the standard file
-hygiene checks on every commit:
+[pre-commit](https://pre-commit.com/) runs ruff, codespell, mypy, ty and the
+standard file hygiene checks on every commit:
 
 ```bash
 uv run pre-commit install       # one-time, enables the git hook
 uv run pre-commit run --all-files
 ```
 
-CI (`.github/workflows/ci.yml`) runs lint + type-check on Python 3.10 and the
-test suite across Python 3.10–3.12 on every push and pull request.
-
-### Build
-
-Build the sdist and wheel with uv:
-
-```bash
-uv build
-```
-
-Tagged releases (`v*`) ship the built wheel and sdist as attachments on the
-corresponding [GitHub release](https://github.com/hmorao95/fetch_bpstat_pt/releases).
-
-## Changelog
-
-See [CHANGELOG.md](CHANGELOG.md) for release notes (Keep a Changelog format).
+Build the sdist and wheel with `uv build`. Release notes are kept in
+[CHANGELOG.md](CHANGELOG.md) (Keep a Changelog format).
 
 ## Citation
 
-If you use this wrapper in your work, please cite it (see
-[CITATION.cff](CITATION.cff); GitHub renders a "Cite this repository" button):
+If you use this package, please cite it (see [CITATION.cff](CITATION.cff)):
 
-> Morão, H. (2026). *bpstat* (v0.2.1) [Software].
-> https://github.com/hmorao95/fetch_bpstat_pt
+> Morão, H. (2026). *bpstat* (version 0.2.1). https://github.com/hmorao95/fetch_bpstat_pt
 
 Please also credit the underlying data source, BPstat (Banco de Portugal).
 
-## Data source & license
+## License
 
-Data is published by **Banco de Portugal** through
+MIT. The statistics are published by Banco de Portugal through
 [BPstat](https://bpstat.bportugal.pt/); consult the portal for its terms of use
-and attribution requirements.
-
-This wrapper code is released under the [MIT License](LICENSE).
+and attribution requirements. This project is not affiliated with or endorsed by
+Banco de Portugal.

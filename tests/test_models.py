@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import dataclasses
+
+import pytest
+
 from bpstat.models import Dataset, Domain, Series
 
 
@@ -76,10 +80,5 @@ def test_models_are_frozen():
     domain = Domain.from_dict({"id": 1})
 
     # ``frozen=True`` dataclasses reject attribute assignment.
-    try:
-        domain.id = 2
-    except AttributeError:
-        pass
-    else:  # pragma: no cover - only runs if immutability breaks
-        msg = "Domain should be immutable"
-        raise AssertionError(msg)
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        domain.id = 2  # ty: ignore[invalid-assignment] - deliberate write to a frozen model
