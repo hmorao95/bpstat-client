@@ -27,11 +27,11 @@ Examples:
 
 from __future__ import annotations
 
+import sys
 from typing import Any
 
-import fire
-
 from bpstat.client import BPStatClient
+from bpstat.exceptions import BPStatError
 
 
 class BPStatCLI:
@@ -49,16 +49,32 @@ class BPStatCLI:
         self._cache_dir = cache_dir
 
     def _client(self) -> BPStatClient:
-        """Build a client configured with the shared options."""
+        """Build a client configured with the shared options.
+
+        Returns:
+            A new :class:`BPStatClient` using the CLI's ``--lang`` and
+            ``--cache-dir`` values.
+        """
         return BPStatClient(lang=self._lang, cache_dir=self._cache_dir)
 
     def domains(self) -> dict[int, str]:
-        """List statistical domains as ``{id: label}``."""
+        """List statistical domains as ``{id: label}``.
+
+        Returns:
+            A mapping of domain id to domain label.
+        """
         with self._client() as client:
             return {domain.id: domain.label for domain in client.get_domains()}
 
     def series(self, *series_ids: int) -> dict[int, str]:
-        """Show metadata for one or more series ids."""
+        """Show metadata for one or more series ids.
+
+        Args:
+            *series_ids: BPstat series ids.
+
+        Returns:
+            A mapping of series id to ``"label - description"``.
+        """
         with self._client() as client:
             return {
                 s.id: f"{s.label} - {s.description}"
@@ -73,7 +89,18 @@ class BPStatCLI:
         dimensions: bool = False,
         wide: bool = False,
     ) -> str:
-        """Fetch observations and return them as CSV text (printed to stdout)."""
+        """Fetch observations and return them as CSV text (printed to stdout).
+
+        Args:
+            *series_ids: BPstat series ids.
+            start: Optional inclusive lower date bound.
+            end: Optional inclusive upper date bound (partial periods expand).
+            dimensions: Add one column per non-time dimension.
+            wide: Pivot to one column per series id.
+
+        Returns:
+            The observations rendered as CSV text.
+        """
         with self._client() as client:
             frame = client.get_observations(
                 list(series_ids),
@@ -93,7 +120,19 @@ class BPStatCLI:
         dimensions: bool = False,
         wide: bool = False,
     ) -> str:
-        """Write observations to a CSV file (``bpstat to-csv PATH IDS...``)."""
+        """Write observations to a CSV file (``bpstat to-csv PATH IDS...``).
+
+        Args:
+            output: Destination CSV path.
+            *series_ids: BPstat series ids.
+            start: Optional inclusive lower date bound.
+            end: Optional inclusive upper date bound (partial periods expand).
+            dimensions: Add one column per non-time dimension.
+            wide: Pivot to one column per series id.
+
+        Returns:
+            A status line with the number of rows written.
+        """
         with self._client() as client:
             rows = client.to_csv(
                 output,
@@ -114,7 +153,19 @@ class BPStatCLI:
         dimensions: bool = False,
         wide: bool = False,
     ) -> str:
-        """Write observations to an Excel workbook (``bpstat to-excel PATH IDS...``)."""
+        """Write observations to an Excel workbook (``bpstat to-excel PATH IDS...``).
+
+        Args:
+            output: Destination ``.xlsx`` path.
+            *series_ids: BPstat series ids.
+            start: Optional inclusive lower date bound.
+            end: Optional inclusive upper date bound (partial periods expand).
+            dimensions: Add one column per non-time dimension.
+            wide: Pivot to one column per series id.
+
+        Returns:
+            A status line with the number of rows written.
+        """
         with self._client() as client:
             rows = client.to_excel(
                 output,
@@ -132,7 +183,16 @@ class BPStatCLI:
         *series_ids: int,
         dimensions: bool = False,
     ) -> str:
-        """Incrementally update a long-format CSV in place."""
+        """Incrementally update a long-format CSV in place.
+
+        Args:
+            path: The CSV to create or extend.
+            *series_ids: Series to refresh; defaults to those already in the file.
+            dimensions: Add one column per non-time dimension.
+
+        Returns:
+            A status line with the number of observations added.
+        """
         ids = list(series_ids) or None
         with self._client() as client:
             new_rows = client.update_csv(path, ids, include_dimensions=dimensions)
@@ -144,7 +204,16 @@ class BPStatCLI:
         *series_ids: int,
         dimensions: bool = False,
     ) -> str:
-        """Print (as CSV) only the observations newer than those in a CSV."""
+        """Print (as CSV) only the observations newer than those in a CSV.
+
+        Args:
+            existing: A CSV previously written by this library.
+            *series_ids: Series to check; defaults to those already in the file.
+            dimensions: Add one column per non-time dimension.
+
+        Returns:
+            The missing observations rendered as CSV text.
+        """
         ids = list(series_ids) or None
         with self._client() as client:
             new_rows = client.new_observations(
@@ -162,8 +231,18 @@ def main(argv: list[str] | None = None) -> Any:
 
     Returns:
         Whatever the invoked subcommand returns (also printed by Fire).
+
+    Raises:
+        SystemExit: With code 1 after printing a concise message for an expected
+            error (API failure, unknown series, invalid arguments).
     """
-    return fire.Fire(BPStatCLI, command=argv, name="bpstat")
+    import fire  # Imported lazily so importing the library does not load Fire.
+
+    try:
+        return fire.Fire(BPStatCLI, command=argv, name="bpstat")
+    except (BPStatError, ValueError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)  # ruff: ignore[print] - CLI error output
+        raise SystemExit(1) from exc
 
 
 if __name__ == "__main__":

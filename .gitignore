@@ -1,17 +1,33 @@
 # Python
 __pycache__/
 *.py[cod]
-.venv/
-build/
-dist/
 *.egg-info/
+.venv/
+venv/
+.env
 
-# Tooling caches
-.ruff_cache/
-.mypy_cache/
+# Build artifacts
+dist/
+build/
+
+# Tooling caches / reports
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
 .coverage
+.coverage.*
+coverage.xml
 htmlcov/
+
+# Local cache of downloaded BPstat API responses
+.bpstat-cache/
+.cache/
 
 # Data / scratch output
 *.csv
+*.xlsx
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/

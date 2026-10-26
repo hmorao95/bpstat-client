@@ -58,7 +58,7 @@ def test_get_series_accepts_single_id(base_url, series_meta):
 
     assert [s.id for s in series] == [88877]
     # The scalar id must reach the API as the ``series_ids`` query parameter.
-    assert "series_ids=88877" in responses.calls[0].request.url
+    assert "series_ids=88877" in str(responses.calls[0].request.url)
 
 
 @responses.activate
@@ -169,7 +169,7 @@ def test_lang_parameter_is_sent(base_url):
 
     BPStatClient(lang="PT").get_domains()
 
-    assert "lang=PT" in responses.calls[0].request.url
+    assert "lang=PT" in str(responses.calls[0].request.url)
 
 
 @responses.activate
@@ -215,4 +215,6 @@ def test_base_url_trailing_slash_is_normalised():
     BPStatClient(**custom).get_domains()
 
     # ``//domains`` would indicate the trailing slash was not stripped.
-    assert "//domains" not in responses.calls[0].request.url.replace("https://", "")
+    assert "//domains" not in str(responses.calls[0].request.url).replace(
+        "https://", ""
+    )

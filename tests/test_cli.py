@@ -109,10 +109,22 @@ def test_cli_lang_flag_is_forwarded(base_url):
     # --lang is a class-constructor flag, so it precedes the subcommand.
     main(["--lang=PT", "domains"])
 
-    assert "lang=PT" in responses.calls[0].request.url
+    assert "lang=PT" in str(responses.calls[0].request.url)
 
 
 def test_cli_unknown_command_errors():
     """An unknown subcommand makes Fire exit (FireExit is a SystemExit)."""
     with pytest.raises(SystemExit):
         main(["nonexistent"])
+
+
+@responses.activate
+def test_cli_api_error_exits_cleanly(base_url, capsys):
+    """An API failure prints a one-line error and exits with code 1."""
+    responses.get(f"{base_url}/domains/", status=500, body="boom")
+
+    with pytest.raises(SystemExit) as info:
+        main(["domains"])
+
+    assert info.value.code == 1
+    assert capsys.readouterr().err.startswith("Error: ")

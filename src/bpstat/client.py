@@ -542,7 +542,7 @@ class BPStatClient:
             BPstat's dataset endpoint ignores server-side date filters, so the
             full series is fetched over the wire and trimmed client-side; the
             saving is in the rows returned/appended, not in bandwidth.
-        """
+        """  # ruff: ignore[docstring-extraneous-exception] - SeriesNotFoundError propagates from get_observations
         existing_df = _load_existing(existing)
 
         # Decide which series to refresh.
