@@ -23,6 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The repository was renamed from `fetch_bpstat_pt` to `bpstat-pt-api`, and the
+  distribution from `bpstat` to `bpstat-pt-api`. The import name (`bpstat`) and
+  the CLI command (`bpstat`) are unchanged. GitHub redirects the old URLs.
 - The CLI now imports python-fire lazily inside `main()`, so importing
   `bpstat.__main__` no longer loads Fire.
 - The CLI prints a one-line `Error: ...` message and exits with status 1 on a
@@ -96,7 +99,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Test suite (48 tests) with mocked HTTP, and a GitHub Actions CI workflow
   running ruff, mypy, and pytest across Python 3.10–3.12.
 
-[Unreleased]: https://github.com/hmorao95/fetch_bpstat_pt/compare/v0.2.1...HEAD
-[0.2.1]: https://github.com/hmorao95/fetch_bpstat_pt/compare/v0.2.0...v0.2.1
-[0.2.0]: https://github.com/hmorao95/fetch_bpstat_pt/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/hmorao95/fetch_bpstat_pt/releases/tag/v0.1.0
+[Unreleased]: https://github.com/hmorao95/bpstat-pt-api/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/hmorao95/bpstat-pt-api/compare/v0.2.0...v0.2.1
+[0.2.0]: https://github.com/hmorao95/bpstat-pt-api/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/hmorao95/bpstat-pt-api/releases/tag/v0.1.0

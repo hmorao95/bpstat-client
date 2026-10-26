@@ -5,8 +5,8 @@ may find it useful too.
 
 ## What this is
 
-`bpstat` is a small, typed Python wrapper around the Banco de Portugal
-[BPstat](https://bpstat.bportugal.pt/) statistics API
+`bpstat-pt-api` (import name `bpstat`) is a small, typed Python wrapper around
+the Banco de Portugal [BPstat](https://bpstat.bportugal.pt/) statistics API
 (`https://bpstat.bportugal.pt/data/v1`). It browses domains and datasets,
 resolves series metadata, downloads observations and parses the JSON-stat 2.0
 cubes the API returns into tidy pandas DataFrames, with date filtering, a wide

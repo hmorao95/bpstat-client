@@ -68,7 +68,7 @@ wheels = [
 ]
 
 [[package]]
-name = "bpstat"
+name = "bpstat-pt-api"
 version = "0.2.1"
 source = { editable = "." }
 default-groups = ["dev", "typing"]
