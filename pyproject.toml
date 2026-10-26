@@ -1,5 +1,5 @@
 [project]
-name = "bpstat"
+name = "bpstat-pt-api"
 version = "0.2.1"
 description = "A typed Python wrapper for the Banco de Portugal BPstat statistics API."
 readme = "README.md"
@@ -22,8 +22,8 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/hmorao95/fetch_bpstat_pt"
-Repository = "https://github.com/hmorao95/fetch_bpstat_pt"
+Homepage = "https://github.com/hmorao95/bpstat-pt-api"
+Repository = "https://github.com/hmorao95/bpstat-pt-api"
 "Data source" = "https://bpstat.bportugal.pt/"
 
 [project.scripts]

@@ -1,6 +1,6 @@
-# bpstat
+# bpstat-pt-api
 
-[![CI](https://github.com/hmorao95/fetch_bpstat_pt/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/fetch_bpstat_pt/actions/workflows/ci.yml)
+[![CI](https://github.com/hmorao95/bpstat-pt-api/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/bpstat-pt-api/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
@@ -54,8 +54,8 @@ Then clone and install (uv creates a `.venv` and installs a suitable Python if
 needed; Python 3.10 or newer is required):
 
 ```bash
-git clone https://github.com/hmorao95/fetch_bpstat_pt.git
-cd fetch_bpstat_pt
+git clone https://github.com/hmorao95/bpstat-pt-api.git
+cd bpstat-pt-api
 uv sync
 ```
 
@@ -73,7 +73,7 @@ value`.
 To use the library from another uv project, add it as a dependency:
 
 ```bash
-uv add git+https://github.com/hmorao95/fetch_bpstat_pt.git
+uv add git+https://github.com/hmorao95/bpstat-pt-api.git
 ```
 
 ## Usage
@@ -286,7 +286,7 @@ Build the sdist and wheel with `uv build`. Release notes are kept in
 
 If you use this package, please cite it (see [CITATION.cff](CITATION.cff)):
 
-> Morão, H. (2026). *bpstat* (version 0.2.1). https://github.com/hmorao95/fetch_bpstat_pt
+> Morão, H. (2026). *bpstat-pt-api* (version 0.2.1). https://github.com/hmorao95/bpstat-pt-api
 
 Please also credit the underlying data source, BPstat (Banco de Portugal).
 
