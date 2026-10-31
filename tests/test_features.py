@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import cast
+
 import pandas as pd
 import pytest
 import responses
@@ -13,6 +15,18 @@ def _mock_one_series(base_url, series_meta, jsonstat_payload):
     """Register the metadata + cube routes for a single series."""
     responses.get(f"{base_url}/series/", json=[series_meta])
     responses.get(f"{base_url}/domains/10/datasets/abc123/", json=jsonstat_payload)
+
+
+@responses.activate
+def test_int_year_bounds(base_url, series_meta, jsonstat_payload):
+    """A bare int year is read as that year, not as epoch nanoseconds."""
+    _mock_one_series(base_url, series_meta, jsonstat_payload)
+
+    client = BPStatClient()
+    # cast: the parameters are typed str; the int mimics what Fire passes.
+    year_2020, year_2021 = cast("str", 2020), cast("str", 2021)
+    assert client.get_observations(88877, start=year_2021).empty
+    assert len(client.get_observations(88877, start=year_2020, end=year_2020)) == 2
 
 
 @responses.activate

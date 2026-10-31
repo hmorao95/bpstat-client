@@ -54,6 +54,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Removed the unused `dead`, `pytest-mock` and `pre-commit-hooks` dev
   dependencies.
 
+### Fixed
+
+- `--start` given as a bare year (`bpstat observations 88877 --start 2026`) now
+  filters by that year. Python Fire passes such values as ints, which pandas
+  read as nanoseconds since 1970, so the filter kept every row. `observations`,
+  `to-csv` and `to-excel` now hand `--start`/`--end` on as text, and the client
+  also converts its bounds with `str()` before parsing.
+
 ## [0.2.1] - 2026-08-01
 
 ### Fixed

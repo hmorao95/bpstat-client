@@ -7,9 +7,11 @@ URLs rather than on Fire's stdout formatting.
 
 from __future__ import annotations
 
+import pandas as pd
 import pytest
 import responses
 
+from bpstat import __main__ as cli
 from bpstat.__main__ import main
 
 
@@ -99,6 +101,73 @@ def test_cli_observations_dimensions_flag(base_url, series_meta, jsonstat_payloa
 
     # The extra "region" column only appears when the flag is passed.
     assert "region" in result
+
+
+@responses.activate
+@pytest.mark.parametrize(
+    ("bounds", "rows"),
+    [
+        (["--start", "2021"], 0),
+        (["--start", "2020", "--end", "2020"], 2),
+        (["--end", "2019"], 0),
+    ],
+)
+def test_cli_bare_year_bounds_filter_by_year(
+    base_url, series_meta, jsonstat_payload, bounds, rows
+):
+    """A bare year (which Fire passes as an int) filters by that year."""
+    responses.get(f"{base_url}/series/", json=[series_meta])
+    responses.get(f"{base_url}/domains/10/datasets/abc123/", json=jsonstat_payload)
+
+    result = main(["observations", "88877", *bounds])
+
+    # The cube spans 2020-01 and 2020-02; --start 2021 used to keep both.
+    assert result.count("88877") == rows
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["observations", "88877"],
+        ["to-csv", "out.csv", "88877"],
+        ["to-excel", "out.xlsx", "88877"],
+    ],
+)
+def test_cli_date_bounds_reach_client_as_text(monkeypatch, command):
+    """Every date-bounded command hands bare years on as strings."""
+    seen = {}
+
+    class _Recorder:
+        """Fake client recording the date bounds it is called with."""
+
+        def __init__(self, **kwargs):
+            """Accept the CLI's constructor options."""
+
+        def __enter__(self):
+            """Act as its own context manager, like the real client."""
+            return self
+
+        def __exit__(self, *exc_info):
+            """Nothing to close."""
+
+        @staticmethod
+        def get_observations(*args, **kwargs):
+            """Store ``start``/``end`` and return an empty frame."""
+            seen.update(start=kwargs["start"], end=kwargs["end"])
+            return pd.DataFrame()
+
+        @staticmethod
+        def to_csv(*args, **kwargs):
+            """Store ``start``/``end`` and report zero rows written."""
+            seen.update(start=kwargs["start"], end=kwargs["end"])
+            return 0
+
+        to_excel = to_csv
+
+    monkeypatch.setattr(cli, "BPStatClient", _Recorder)
+    main([*command, "--start", "2025", "--end", "202512"])
+
+    assert seen == {"start": "2025", "end": "202512"}
 
 
 @responses.activate

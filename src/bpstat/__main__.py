@@ -142,6 +142,24 @@ def _configure_logging(level: str = "WARNING", log_file: str | None = None) -> N
     _log.setLevel(logging.DEBUG if log_file else console_level)
 
 
+def _as_text(value: object) -> str | None:
+    """Return a CLI date bound as text, leaving ``None`` alone.
+
+    Python Fire converts number-like values, so ``--start 2025`` arrives as the
+    int ``2025`` while ``--start 2025-01`` stays a string. The client parses the
+    bounds with pandas, which reads a bare int as nanoseconds since 1970 (so
+    ``--start 2025`` kept every row); passing the text on keeps a bare year
+    meaning that year.
+
+    Args:
+        value: The raw value Fire parsed for a ``start``/``end`` flag.
+
+    Returns:
+        ``None`` if no value was given, otherwise ``str(value)``.
+    """
+    return None if value is None else str(value)
+
+
 class BPStatCLI:
     """Query the Banco de Portugal BPstat API from the command line."""
 
@@ -223,8 +241,8 @@ class BPStatCLI:
         with self._client() as client:
             frame = client.get_observations(
                 list(series_ids),
-                start=start,
-                end=end,
+                start=_as_text(start),
+                end=_as_text(end),
                 include_dimensions=dimensions,
                 wide=wide,
             )
@@ -256,8 +274,8 @@ class BPStatCLI:
             rows = client.to_csv(
                 output,
                 list(series_ids),
-                start=start,
-                end=end,
+                start=_as_text(start),
+                end=_as_text(end),
                 include_dimensions=dimensions,
                 wide=wide,
             )
@@ -289,8 +307,8 @@ class BPStatCLI:
             rows = client.to_excel(
                 output,
                 list(series_ids),
-                start=start,
-                end=end,
+                start=_as_text(start),
+                end=_as_text(end),
                 include_dimensions=dimensions,
                 wide=wide,
             )
