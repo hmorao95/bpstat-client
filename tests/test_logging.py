@@ -11,6 +11,7 @@ import os
 import time
 from typing import TYPE_CHECKING, Any
 
+import colorlog
 import pytest
 import responses
 
@@ -251,3 +252,25 @@ def test_main_writes_traceback_to_log_file(base_url: str, tmp_path: Path) -> Non
     text = log_file.read_text(encoding="utf-8")
     assert "Command failed" in text
     assert "Traceback" in text
+
+
+def test_log_file_has_no_color_codes(tmp_path: Path) -> None:
+    """A traceback colored on the console reaches the log file without ANSI codes."""
+    log_file = tmp_path / "color.log"
+    _configure_logging("DEBUG", str(log_file))
+    log = logging.getLogger("bpstat")
+    for handler in log.handlers:
+        if isinstance(handler.formatter, colorlog.ColoredFormatter):
+            handler.formatter.force_color = True
+
+    def fail() -> None:
+        msg = "test failure"
+        raise RuntimeError(msg)
+
+    try:
+        fail()
+    except RuntimeError as exc:
+        log.debug("with traceback", exc_info=exc)
+    text = log_file.read_text(encoding="utf-8")
+    assert "RuntimeError: test failure" in text
+    assert "\x1b[" not in text
