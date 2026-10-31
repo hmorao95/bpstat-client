@@ -272,6 +272,7 @@ filterwarnings = [
 source = ["src"]
 
 [tool.coverage.report]
+fail_under = 95
 skip_empty = true
 show_missing = true
 exclude_also = [

@@ -64,6 +64,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `observations --output` flag; it uses `to-csv`.
 - Removed the unused `dead`, `pytest-mock` and `pre-commit-hooks` dev
   dependencies.
+- CI fails when test coverage drops below 95%: `fail_under = 95` in
+  `[tool.coverage.report]`, which `uv run pytest` enforces (coverage was
+  97.45% when the threshold was set).
 
 ### Fixed
 
