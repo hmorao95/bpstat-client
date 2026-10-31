@@ -2,8 +2,8 @@
 
 `Fire <https://github.com/google/python-fire>`_ turns the :class:`BPStatCLI`
 class into a CLI: each public method becomes a subcommand and its parameters
-become flags. ``--lang`` and ``--cache-dir`` are constructor flags shared by
-every subcommand (place them before the subcommand name).
+become flags. ``--lang``, ``--cache-dir``, ``--log-level`` and ``--log-file``
+are constructor flags shared by every subcommand.
 
 Examples:
     List domains::
@@ -23,27 +23,119 @@ Examples:
     Keep a CSV up to date incrementally::
 
         bpstat update-csv tax.csv 88877 88878
+
+    Show progress on stderr, and keep a full debug log::
+
+        bpstat to-csv vat.csv 88877 --log-level info --log-file bpstat.log
 """
 
 from __future__ import annotations
 
+import logging
 import sys
 from typing import Any
 
 from bpstat.client import BPStatClient
 from bpstat.exceptions import BPStatError
 
+# The package logger (the client logs to it); the CLI attaches its handlers here.
+_log = logging.getLogger("bpstat")
+
+# Levels accepted by the ``--log-level`` flag.
+_LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
+
+# Marks the handlers the CLI installs, so reconfiguring replaces them instead of
+# stacking duplicates.
+_CLI_HANDLER_FLAG = "_bpstat_cli_handler"
+
+
+def _configure_logging(level: str = "WARNING", log_file: str | None = None) -> None:
+    """Attach the CLI's console (and optional file) handlers to the package logger.
+
+    Only the command line calls this; the library itself never configures
+    logging. The console handler writes colored records to stderr, so stdout
+    keeps only the command's output and can still be piped. The file handler,
+    when requested, appends every record down to DEBUG with full timestamps,
+    whatever the console level. Calling it again replaces the handlers it added
+    earlier rather than stacking duplicates.
+
+    Args:
+        level: Console threshold, one of ``DEBUG``, ``INFO``, ``WARNING`` or
+            ``ERROR`` (case-insensitive).
+        log_file: Path of a log file to append to, or ``None`` for console
+            logging only.
+
+    Raises:
+        ValueError: If ``level`` is not one of the accepted names.
+    """
+    # Imported lazily, like fire: only the CLI needs colored output.
+    import colorlog
+
+    name = str(level).upper()
+    if name not in _LOG_LEVELS:
+        msg = f"log_level must be one of {', '.join(_LOG_LEVELS)}, got {level!r}."
+        raise ValueError(msg)
+    console_level = getattr(logging, name)
+
+    # Drop the handlers a previous call installed, keep anything else.
+    for handler in list(_log.handlers):
+        if getattr(handler, _CLI_HANDLER_FLAG, False):
+            _log.removeHandler(handler)
+            handler.close()
+
+    console = colorlog.StreamHandler(sys.stderr)
+    console.setLevel(console_level)
+    console.setFormatter(
+        colorlog.ColoredFormatter(
+            "%(log_color)s%(asctime)s - %(levelname)s%(reset)s %(message)s",
+            datefmt="%H:%M:%S",
+            log_colors={
+                "DEBUG": "cyan",
+                "INFO": "green",
+                "WARNING": "yellow",
+                "ERROR": "red",
+                "CRITICAL": "red,bg_white",
+            },
+        )
+    )
+    handlers: list[logging.Handler] = [console]
+
+    if log_file:
+        file_handler = logging.FileHandler(log_file, mode="a", encoding="utf-8")
+        file_handler.setLevel(logging.DEBUG)
+        file_handler.setFormatter(
+            logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s")
+        )
+        handlers.append(file_handler)
+
+    for handler in handlers:
+        setattr(handler, _CLI_HANDLER_FLAG, True)
+        _log.addHandler(handler)
+    # The logger must pass the most verbose level any handler wants.
+    _log.setLevel(logging.DEBUG if log_file else console_level)
+
 
 class BPStatCLI:
     """Query the Banco de Portugal BPstat API from the command line."""
 
-    def __init__(self, lang: str = "EN", cache_dir: str | None = None) -> None:
-        """Capture options shared by every subcommand.
+    def __init__(
+        self,
+        lang: str = "EN",
+        cache_dir: str | None = None,
+        log_level: str = "WARNING",
+        log_file: str | None = None,
+    ) -> None:
+        """Capture options shared by every subcommand and set up logging.
 
         Args:
             lang: Label language for all requests (``"EN"`` or ``"PT"``).
             cache_dir: Optional directory for an on-disk response cache.
+            log_level: Console log threshold: ``DEBUG``, ``INFO``, ``WARNING``
+                (default, quiet) or ``ERROR``. Log lines go to stderr, so command
+                output on stdout stays clean.
+            log_file: Append a full DEBUG log with timestamps to this file.
         """
+        _configure_logging(log_level, str(log_file) if log_file else None)
         # Stored privately so Fire does not expose them as their own subcommands.
         self._lang = lang
         self._cache_dir = cache_dir
@@ -241,6 +333,9 @@ def main(argv: list[str] | None = None) -> Any:
     try:
         return fire.Fire(BPStatCLI, command=argv, name="bpstat")
     except (BPStatError, ValueError) as exc:
+        # The traceback still goes to the log (shown with --log-level DEBUG and
+        # always written to --log-file).
+        _log.debug("Command failed", exc_info=True)
         print(f"Error: {exc}", file=sys.stderr)  # ruff: ignore[print] - CLI error output
         raise SystemExit(1) from exc
 

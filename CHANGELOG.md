@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Logging: the library now logs to the `bpstat` logger (silent by default via a
+  `NullHandler`). Requests, HTTP status and timing, cache hits and expiries and
+  each series fetched are logged at DEBUG; a summary per fetch, export and
+  incremental update at INFO.
+- CLI flags `--log-level` (colored console output on stderr, via `colorlog`;
+  default `warning`, so output is unchanged) and `--log-file` (appends a full
+  DEBUG log with timestamps), accepted with any subcommand. On a failed command
+  the traceback goes to the log.
 - `py.typed` marker, so type checkers use the package's inline annotations
   (PEP 561).
 - `AGENTS.md` and `CLAUDE.md` with the contributor and agent conventions.

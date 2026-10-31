@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -33,6 +34,13 @@ if TYPE_CHECKING:
 DEFAULT_BASE_URL = "https://bpstat.bportugal.pt/data/v1"
 DEFAULT_TIMEOUT = 30.0
 DEFAULT_CACHE_TTL = 86400.0  # 24 hours, matching a daily-refresh cadence.
+
+# The package logger. As a library it only emits records; the NullHandler keeps
+# them silent until an application (or the CLI, see ``bpstat.__main__``)
+# attaches a handler, e.g. ``logging.getLogger("bpstat").setLevel("DEBUG")``.
+# The API is public and keyless, so there is nothing to redact.
+_log = logging.getLogger("bpstat")
+_log.addHandler(logging.NullHandler())
 
 
 class BPStatClient:
@@ -128,7 +136,15 @@ class BPStatClient:
         if cached is not None:
             return cached
 
+        _log.debug("GET %s %s", path, urlencode(query))
+        started = time.monotonic()
         response = self._session.get(url, params=query, timeout=self.timeout)
+        _log.debug(
+            "HTTP %s for %s in %.2fs",
+            response.status_code,
+            path,
+            time.monotonic() - started,
+        )
         if not response.ok:
             # Wrap transport-level failures in our own type, keeping a short
             # slice of the body (full HTML error pages would be noise).
@@ -173,7 +189,9 @@ class BPStatClient:
             return None
         age = time.time() - cache_file.stat().st_mtime
         if age >= self._cache_ttl:
+            _log.debug("Cache expired: %s (age %.0fs)", cache_file.name, age)
             return None
+        _log.debug("Cache hit: %s (age %.0fs)", cache_file.name, age)
         return json.loads(cache_file.read_text(encoding="utf-8"))
 
     @staticmethod
@@ -340,6 +358,7 @@ class BPStatClient:
             frame = jsonstat_to_dataframe(
                 payload, include_dimensions=include_dimensions
             )
+            _log.debug("Series %d: %d observations", series_id, len(frame))
             if frame.empty:
                 continue
             # Prepend identity columns so the concatenated frame is self-describing.
@@ -348,12 +367,14 @@ class BPStatClient:
             frames.append(frame)
 
         if not frames:
+            _log.info("Fetched 0 observations for %d series", len(ids))
             # Return an empty but correctly-typed frame rather than a bare one.
             return pd.DataFrame(
                 columns=["series_id", "series_label", "reference_date", "value"]
             )
         result = pd.concat(frames, ignore_index=True)
         result = _filter_dates(result, start, end)
+        _log.info("Fetched %d observations for %d series", len(result), len(ids))
         return _to_wide(result) if wide else result
 
     def to_csv(
@@ -387,6 +408,7 @@ class BPStatClient:
             wide=wide,
         )
         frame.to_csv(path, index=False)
+        _log.info("Wrote %d rows to %s", len(frame), path)
         return len(frame)
 
     def to_excel(
@@ -422,6 +444,7 @@ class BPStatClient:
             wide=wide,
         )
         frame.to_excel(path, index=False)
+        _log.info("Wrote %d rows to %s", len(frame), path)
         return len(frame)
 
     def new_observations(
@@ -487,6 +510,7 @@ class BPStatClient:
         )
         if new_rows.empty and existing is not None:
             # Nothing changed and the file exists: leave it as-is.
+            _log.info("%s is already up to date", csv_path)
             return new_rows
         # Merge the fresh rows with what's on disk (if any) and rewrite the file.
         existing_df = _load_existing(existing)
@@ -496,6 +520,15 @@ class BPStatClient:
             drop=True
         )
         combined.to_csv(csv_path, index=False)
+        if existing is None:
+            _log.info("Created %s with %d rows", csv_path, len(combined))
+        else:
+            _log.info(
+                "Added %d new observations to %s (%d rows total)",
+                len(new_rows),
+                csv_path,
+                len(combined),
+            )
         return new_rows
 
     def update_observations(
@@ -576,6 +609,11 @@ class BPStatClient:
             cutoff = fresh["series_id"].map(last_seen)
             keep = cutoff.isna() | (fresh["reference_date"] > cutoff)
             fresh = fresh[keep].reset_index(drop=True)
+        _log.debug(
+            "%d new observations across %d series versus the existing data",
+            len(fresh),
+            len(ids),
+        )
 
         if new_only:
             return fresh
