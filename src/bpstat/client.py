@@ -689,12 +689,14 @@ def _filter_dates(
     if start is not None:
         # A partial `start` (e.g. "2025") resolves to the start of the period,
         # which is already the inclusive lower bound we want.
-        mask &= dates >= pd.Timestamp(start)
+        # str(): a bare int such as 2025 would otherwise be read as nanoseconds
+        # since the epoch, keeping every row.
+        mask &= dates >= pd.Timestamp(str(start))
     if end is not None:
         # A partial `end` must expand to the *end* of its period; otherwise
         # "2025" would mean 2025-01-01 and exclude period-end-dated rows (BPstat
         # observations are stamped at month/quarter/year end).
-        mask &= dates <= _period_end(end)
+        mask &= dates <= _period_end(str(end))
     return frame[mask].reset_index(drop=True)
 
 
