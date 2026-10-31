@@ -67,6 +67,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `BPStatClient(cache_dir="")` no longer caches in the current directory: any
+  empty value (`None` or `""`) now turns the cache off, as in the other wrappers.
 - `--start` given as a bare year (`bpstat observations 88877 --start 2026`) now
   filters by that year. Python Fire passes such values as ints, which pandas
   read as nanoseconds since 1970, so the filter kept every row. `observations`,
