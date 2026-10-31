@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Documentation site (Sphinx + PyData theme + MyST) in `docs/`: installation,
+  usage guide, API reference generated from the docstrings, glossary and the
+  changelog. `.github/workflows/docs.yml` builds it on every push and pull
+  request with warnings as errors and uploads the HTML as a `docs-html`
+  artifact; it is not deployed. A `docs` dependency group provides Sphinx, the
+  theme and MyST; build locally with
+  `uv run --group docs sphinx-build docs docs/_build/html`.
 - `get_observations(..., tidy=True)`: opt-in long shape shared with the
   author's other wrappers, with columns `date` (period start, from the
   period-end `reference_date` and the series' periodicity), `series_id`,

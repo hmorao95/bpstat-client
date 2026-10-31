@@ -24,6 +24,7 @@ Layout:
     `python -m bpstat`.
   - `__init__.py`: re-exports the public API; `py.typed` marks it typed.
 - `tests/`: network-mocked pytest suite (no API calls).
+- `docs/`: the Sphinx site (built in CI, not deployed).
 - `examples/`: runnable examples; `legacy_extraction_script.py` is kept verbatim
   for provenance and is excluded from ruff.
 
@@ -52,13 +53,19 @@ CI runs exactly these; run them locally first:
 ```bash
 uv run ruff check .
 uv run ruff format --check .
-uv run codespell src tests README.md CHANGELOG.md
+uv run codespell src tests docs README.md CHANGELOG.md
 uv run deptry src
 uv run interrogate -c pyproject.toml src tests         # docstring coverage >= 95%
 uv run mypy                                             # strict
 uv run ty check
 uv run pytest                                           # also checks pyproject == CITATION == README
+uv run --group docs sphinx-build -W --keep-going -b html docs docs/_build/html   # docs build, warnings are errors
 ```
+
+The docs build runs in its own workflow (`.github/workflows/docs.yml`), which
+uploads the HTML as a `docs-html` artifact; the site is not deployed. Pages live
+in `docs/` (MyST Markdown, plus `api.rst` for autodoc): keep `usage.md` in step
+with the README when a feature changes.
 
 Do not weaken the gate to make it pass. Fix the code, or if a rule is genuinely
 wrong for a case, add a narrowly-scoped ignore with a comment explaining why.

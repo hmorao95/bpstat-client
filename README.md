@@ -334,21 +334,31 @@ CLI quiet) or `error`. When a command fails, the short error is printed as befor
 and the full traceback goes to the log (visible with `--log-level debug`, always
 kept in `--log-file`).
 
+## Documentation
+
+A Sphinx site (installation, usage guide, API reference generated from the
+docstrings, glossary and changelog) lives in `docs/`. Documentation: build
+locally with `uv run --group docs sphinx-build docs docs/_build/html`, then open
+`docs/_build/html/index.html`. CI (`.github/workflows/docs.yml`) builds it on
+every push and pull request, with warnings treated as errors, and keeps the
+HTML as a downloadable `docs-html` artifact of the run; the site is not deployed.
+
 ## Development
 
 See [AGENTS.md](AGENTS.md) for the conventions and the full quality gate, which
 CI (`.github/workflows/ci.yml`) runs on every push and pull request:
 
 ```bash
-uv sync                                            # .venv with the dev + typing groups
-uv run ruff check .                                # lint
-uv run ruff format --check .                       # formatting
-uv run codespell src tests README.md CHANGELOG.md  # spelling
-uv run deptry src                                  # dependency hygiene
-uv run interrogate -c pyproject.toml src tests     # docstring coverage >= 95%
-uv run mypy                                        # strict type checking
-uv run ty check                                    # second type checker
-uv run pytest                                      # tests + coverage
+uv sync                                                 # .venv with the dev + typing groups
+uv run ruff check .                                     # lint
+uv run ruff format --check .                            # formatting
+uv run codespell src tests docs README.md CHANGELOG.md  # spelling
+uv run deptry src                                       # dependency hygiene
+uv run interrogate -c pyproject.toml src tests          # docstring coverage >= 95%
+uv run mypy                                             # strict type checking
+uv run ty check                                         # second type checker
+uv run pytest                                           # tests + coverage
+uv run --group docs sphinx-build -W -b html docs docs/_build/html  # docs site
 ```
 
 The tests stub every HTTP call with [`responses`](https://github.com/getsentry/responses)
