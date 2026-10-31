@@ -20,6 +20,7 @@ dependencies = [
     "openpyxl>=3.1.0",
     "typing-extensions>=4.15.0; python_version < '3.11'",
     "colorlog>=6.8",
+    "pyarrow>=15.0",
 ]
 
 [project.urls]
@@ -29,6 +30,12 @@ Repository = "https://github.com/hmorao95/bpstat-pt-api"
 
 [project.scripts]
 bpstat = "bpstat.__main__:main"
+
+[project.optional-dependencies]
+# as_polars=True output; pyarrow (for the conversion) is already a runtime dependency.
+polars = [
+    "polars>=1.0",
+]
 
 [dependency-groups]
 dev = [
@@ -43,6 +50,9 @@ dev = [
     "pytest-cov>=5.0",
     "pytest-sugar>=1.0",
     "responses>=0.25.0",
+    # The tests exercise as_polars=True. rtcompat: the default polars runtime
+    # needs AVX2, which some dev machines lack.
+    "polars[rtcompat]>=1.0",
 ]
 typing = [
     "pandas-stubs>=2.2.2",
@@ -65,17 +75,18 @@ packages = ["src/bpstat"]
 # --------------------------------------------------------------------------- #
 [tool.deptry.per_rule_ignores]
 # typing-extensions is only imported on Python < 3.11 (behind a version check),
-# and openpyxl is used at runtime by pandas for Excel export, not imported
-# directly.
-DEP002 = ["typing-extensions", "openpyxl"]
+# and openpyxl and pyarrow are used at runtime by pandas (Excel and Parquet
+# export), not imported directly.
+DEP002 = ["typing-extensions", "openpyxl", "pyarrow"]
 
 # --------------------------------------------------------------------------- #
 # codespell
 # --------------------------------------------------------------------------- #
 [tool.codespell]
 skip = "*.lock,.git,.venv,*.csv,*.xlsx"
-# "unparseable" is an accepted spelling variant here, not a typo.
-ignore-words-list = "unparseable"
+# "unparseable" is an accepted spelling variant here, not a typo; "anual" is
+# the Portuguese periodicity label matched in tidy mode.
+ignore-words-list = "unparseable,anual"
 
 # --------------------------------------------------------------------------- #
 # interrogate (docstring coverage)

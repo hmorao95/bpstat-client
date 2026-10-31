@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `get_observations(..., tidy=True)`: opt-in long shape shared with the
+  author's other wrappers, with columns `date` (period start, from the
+  period-end `reference_date` and the series' periodicity), `series_id`,
+  `value` and `unit` (the cube's unit-of-measure dimension). The default output
+  is unchanged. `tidy` also works through `to_csv`, `to_excel`, `update_csv`,
+  `new_observations`, `update_observations` and the CLI (`--tidy`).
+- `get_observations(..., as_polars=True)`: return a `polars.DataFrame`; polars
+  is an optional extra (`bpstat-pt-api[polars]`).
+- `to_parquet()` and the `bpstat to-parquet` command; `pyarrow` is now a
+  runtime dependency.
+
 - Logging: the library now logs to the `bpstat` logger (silent by default via a
   `NullHandler`). Requests, HTTP status and timing, cache hits and expiries and
   each series fetched are logged at DEBUG; a summary per fetch, export and

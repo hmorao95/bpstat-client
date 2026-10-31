@@ -11,8 +11,9 @@ import hashlib
 import json
 import logging
 import time
+import unicodedata
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Literal, cast, overload
 from urllib.parse import urlencode
 
 import pandas as pd
@@ -25,6 +26,8 @@ from bpstat.models import Dataset, Domain, Series
 if TYPE_CHECKING:
     import sys
     from collections.abc import Iterable
+
+    import polars as pl
 
     if sys.version_info >= (3, 11):
         from typing import Self
@@ -295,7 +298,33 @@ class BPStatClient:
         )
         return cast("dict[str, Any]", payload)
 
+    @overload
     def get_observations(
+        self,
+        series_ids: int | Iterable[int],
+        *,
+        start: str | None = ...,
+        end: str | None = ...,
+        include_dimensions: bool = ...,
+        wide: bool = ...,
+        tidy: bool = ...,
+        as_polars: Literal[False] = ...,
+    ) -> pd.DataFrame: ...
+
+    @overload
+    def get_observations(
+        self,
+        series_ids: int | Iterable[int],
+        *,
+        start: str | None = ...,
+        end: str | None = ...,
+        include_dimensions: bool = ...,
+        wide: bool = ...,
+        tidy: bool = ...,
+        as_polars: Literal[True],
+    ) -> pl.DataFrame: ...
+
+    def get_observations(  # ruff: ignore[too-many-arguments] - keyword-only output options
         self,
         series_ids: int | Iterable[int],
         *,
@@ -303,7 +332,9 @@ class BPStatClient:
         end: str | None = None,
         include_dimensions: bool = False,
         wide: bool = False,
-    ) -> pd.DataFrame:
+        tidy: bool = False,
+        as_polars: bool = False,
+    ) -> pd.DataFrame | pl.DataFrame:
         """Fetch observations for one or more series as a tidy DataFrame.
 
         Metadata is resolved first to locate each series' domain and dataset,
@@ -322,18 +353,33 @@ class BPStatClient:
             wide: When ``True``, pivot to one column per ``series_id`` indexed by
                 ``reference_date`` (reset to a column). When ``False`` (default),
                 return long format.
+            tidy: When ``True``, return the long shape shared by the author's
+                other API wrappers: ``date`` (the period *start*, derived from
+                BPstat's period-end ``reference_date`` and the series'
+                ``Periodicity`` dimension), ``series_id`` (string), ``value``
+                (``float64``) and ``unit`` (the series' ``Unit of measure``
+                dimension, ``<NA>`` when absent), sorted by ``series_id`` then
+                ``date``. Cannot be combined with ``wide`` or
+                ``include_dimensions``.
+            as_polars: When ``True``, return a :class:`polars.DataFrame`
+                (requires the ``polars`` extra); works with ``tidy`` too.
 
         Returns:
             A long-format DataFrame with columns ``series_id``,
             ``series_label``, ``reference_date`` and ``value`` (plus dimension
-            columns when requested), or a wide frame when ``wide=True``.
+            columns when requested), a wide frame when ``wide=True``, or the
+            tidy shape when ``tidy=True``.
 
         Raises:
             SeriesNotFoundError: If a requested id has no metadata.
-            ValueError: If ``wide`` and ``include_dimensions`` are both set.
+            ValueError: If ``wide`` and ``include_dimensions`` are both set, or
+                ``tidy`` is combined with either.
         """
         if wide and include_dimensions:
             msg = "wide=True and include_dimensions=True are mutually exclusive"
+            raise ValueError(msg)
+        if tidy and (wide or include_dimensions):
+            msg = "tidy=True cannot be combined with wide or include_dimensions"
             raise ValueError(msg)
 
         ids = _normalise_ids(series_ids)
@@ -342,6 +388,9 @@ class BPStatClient:
         metadata = {s.id: s for s in self.get_series(ids)}
 
         frames: list[pd.DataFrame] = []
+        # Per-series unit and periodicity labels, read from the cube (tidy only).
+        units: dict[int, str | None] = {}
+        periodicities: dict[int, str | None] = {}
         for series_id in ids:
             series = metadata.get(series_id)
             if series is None:
@@ -359,6 +408,8 @@ class BPStatClient:
                 payload, include_dimensions=include_dimensions
             )
             _log.debug("Series %d: %d observations", series_id, len(frame))
+            units[series.id] = _cube_attribute(payload, _UNIT_LABELS)
+            periodicities[series.id] = _cube_attribute(payload, _PERIODICITY_LABELS)
             if frame.empty:
                 continue
             # Prepend identity columns so the concatenated frame is self-describing.
@@ -369,15 +420,20 @@ class BPStatClient:
         if not frames:
             _log.info("Fetched 0 observations for %d series", len(ids))
             # Return an empty but correctly-typed frame rather than a bare one.
-            return pd.DataFrame(
+            result = pd.DataFrame(
                 columns=["series_id", "series_label", "reference_date", "value"]
             )
-        result = pd.concat(frames, ignore_index=True)
-        result = _filter_dates(result, start, end)
-        _log.info("Fetched %d observations for %d series", len(result), len(ids))
-        return _to_wide(result) if wide else result
+        else:
+            result = pd.concat(frames, ignore_index=True)
+            result = _filter_dates(result, start, end)
+            _log.info("Fetched %d observations for %d series", len(result), len(ids))
+        if tidy:
+            result = _to_tidy(result, units, periodicities)
+        elif wide:
+            result = _to_wide(result)
+        return _as_polars(result) if as_polars else result
 
-    def to_csv(
+    def to_csv(  # ruff: ignore[too-many-arguments] - keyword-only output options
         self,
         path: str | Path,
         series_ids: int | Iterable[int],
@@ -386,6 +442,7 @@ class BPStatClient:
         end: str | None = None,
         include_dimensions: bool = False,
         wide: bool = False,
+        tidy: bool = False,
     ) -> int:
         """Fetch observations and write them to a CSV file.
 
@@ -396,6 +453,7 @@ class BPStatClient:
             end: Upper date bound (see :meth:`get_observations`).
             include_dimensions: Keep non-time dimension columns.
             wide: Write wide format (one column per series).
+            tidy: Write the tidy shape (see :meth:`get_observations`).
 
         Returns:
             The number of rows written.
@@ -406,12 +464,13 @@ class BPStatClient:
             end=end,
             include_dimensions=include_dimensions,
             wide=wide,
+            tidy=tidy,
         )
         frame.to_csv(path, index=False)
         _log.info("Wrote %d rows to %s", len(frame), path)
         return len(frame)
 
-    def to_excel(
+    def to_excel(  # ruff: ignore[too-many-arguments] - keyword-only output options
         self,
         path: str | Path,
         series_ids: int | Iterable[int],
@@ -420,6 +479,7 @@ class BPStatClient:
         end: str | None = None,
         include_dimensions: bool = False,
         wide: bool = False,
+        tidy: bool = False,
     ) -> int:
         """Fetch observations and write them to an Excel workbook.
 
@@ -432,6 +492,7 @@ class BPStatClient:
             end: Upper date bound (see :meth:`get_observations`).
             include_dimensions: Keep non-time dimension columns.
             wide: Write wide format (one column per series).
+            tidy: Write the tidy shape (see :meth:`get_observations`).
 
         Returns:
             The number of rows written.
@@ -442,10 +503,54 @@ class BPStatClient:
             end=end,
             include_dimensions=include_dimensions,
             wide=wide,
+            tidy=tidy,
         )
         frame.to_excel(path, index=False)
         _log.info("Wrote %d rows to %s", len(frame), path)
         return len(frame)
+
+    def to_parquet(  # ruff: ignore[too-many-arguments] - keyword-only output options
+        self,
+        path: str | Path,
+        series_ids: int | Iterable[int],
+        *,
+        start: str | None = None,
+        end: str | None = None,
+        include_dimensions: bool = False,
+        wide: bool = False,
+        tidy: bool = False,
+    ) -> Path:
+        """Fetch observations and write them to a Parquet file.
+
+        Uses the ``pyarrow`` engine (installed as a dependency).
+
+        Args:
+            path: Destination ``.parquet`` path.
+            series_ids: A single id or an iterable of ids.
+            start: Lower date bound (see :meth:`get_observations`).
+            end: Upper date bound (see :meth:`get_observations`).
+            include_dimensions: Keep non-time dimension columns.
+            wide: Write wide format (one column per series).
+            tidy: Write the tidy shape (see :meth:`get_observations`).
+
+        Returns:
+            The path that was written.
+        """
+        frame = self.get_observations(
+            series_ids,
+            start=start,
+            end=end,
+            include_dimensions=include_dimensions,
+            wide=wide,
+            tidy=tidy,
+        )
+        if wide:
+            # Parquet column names must be strings; wide columns are series ids.
+            frame.columns = [str(c) for c in frame.columns]
+        parquet_path = Path(path)
+        frame.to_parquet(parquet_path, index=False)
+        _log.info("Wrote %d rows to %s", len(frame), parquet_path)
+        return parquet_path
 
     def new_observations(
         self,
@@ -453,6 +558,7 @@ class BPStatClient:
         series_ids: int | Iterable[int] | None = None,
         *,
         include_dimensions: bool = False,
+        tidy: bool = False,
     ) -> pd.DataFrame:
         """Return only the observations newer than what ``existing`` holds.
 
@@ -465,6 +571,8 @@ class BPStatClient:
             series_ids: Series to refresh; inferred from ``existing`` when
                 ``None``.
             include_dimensions: Keep non-time dimension columns.
+            tidy: ``existing`` and the result use the tidy shape (see
+                :meth:`get_observations`).
 
         Returns:
             Only the new rows.
@@ -473,6 +581,7 @@ class BPStatClient:
             existing,
             series_ids,
             include_dimensions=include_dimensions,
+            tidy=tidy,
             new_only=True,
         )
 
@@ -482,6 +591,7 @@ class BPStatClient:
         series_ids: int | Iterable[int] | None = None,
         *,
         include_dimensions: bool = False,
+        tidy: bool = False,
     ) -> pd.DataFrame:
         """Incrementally update a long-format CSV file in place.
 
@@ -495,6 +605,8 @@ class BPStatClient:
             series_ids: Series to refresh; required on the first run, otherwise
                 inferred from the file.
             include_dimensions: Keep non-time dimension columns.
+            tidy: Keep the file in the tidy shape (see
+                :meth:`get_observations`); use the same shape for a given file.
 
         Returns:
             The newly added rows (empty when the file was already current).
@@ -506,6 +618,7 @@ class BPStatClient:
             existing,
             series_ids,
             include_dimensions=include_dimensions,
+            tidy=tidy,
             new_only=True,
         )
         if new_rows.empty and existing is not None:
@@ -513,12 +626,12 @@ class BPStatClient:
             _log.info("%s is already up to date", csv_path)
             return new_rows
         # Merge the fresh rows with what's on disk (if any) and rewrite the file.
-        existing_df = _load_existing(existing)
+        existing_df = _load_existing(existing, tidy=tidy)
         parts = [frame for frame in (existing_df, new_rows) if not frame.empty]
         combined = pd.concat(parts, ignore_index=True) if parts else new_rows
-        combined = combined.sort_values(["series_id", "reference_date"]).reset_index(
-            drop=True
-        )
+        combined = combined.sort_values(
+            ["series_id", _date_column(tidy=tidy)]
+        ).reset_index(drop=True)
         combined.to_csv(csv_path, index=False)
         if existing is None:
             _log.info("Created %s with %d rows", csv_path, len(combined))
@@ -537,6 +650,7 @@ class BPStatClient:
         series_ids: int | Iterable[int] | None = None,
         *,
         include_dimensions: bool = False,
+        tidy: bool = False,
         new_only: bool = False,
     ) -> pd.DataFrame:
         """Incrementally fetch only observations newer than those already held.
@@ -558,6 +672,9 @@ class BPStatClient:
                 ``series_id`` values in ``existing`` are used; ids passed here
                 that are absent from ``existing`` are extracted in full.
             include_dimensions: Forwarded to :meth:`get_observations`.
+            tidy: Work in the tidy shape (see :meth:`get_observations`):
+                ``existing`` must then have ``series_id`` and ``date``, and the
+                cutoff is applied to ``date``.
             new_only: When ``True``, return only the newly fetched rows;
                 otherwise (default) return ``existing`` concatenated with them,
                 sorted by series then date.
@@ -576,7 +693,8 @@ class BPStatClient:
             full series is fetched over the wire and trimmed client-side; the
             saving is in the rows returned/appended, not in bandwidth.
         """  # ruff: ignore[docstring-extraneous-exception] - SeriesNotFoundError propagates from get_observations
-        existing_df = _load_existing(existing)
+        existing_df = _load_existing(existing, tidy=tidy)
+        date_col = _date_column(tidy=tidy)
 
         # Decide which series to refresh.
         if series_ids is not None:
@@ -591,23 +709,26 @@ class BPStatClient:
         last_seen: dict[int, pd.Timestamp] = {}
         if not existing_df.empty:
             maxima = (
-                existing_df.dropna(subset=["reference_date"])
-                .groupby("series_id")["reference_date"]
+                existing_df.dropna(subset=[date_col])
+                .groupby("series_id")[date_col]
                 .max()
             )
             # ``.items()`` types the key as ``Hashable``; the values are the
             # series ids we grouped by, so coercion to ``int`` is safe.
             last_seen = {int(cast("Any", sid)): ts for sid, ts in maxima.items()}
 
-        fresh = self.get_observations(ids, include_dimensions=include_dimensions)
+        fresh = self.get_observations(
+            ids, include_dimensions=include_dimensions, tidy=tidy
+        )
 
         # Drop anything not strictly newer than the per-series cutoff. Series
         # with no cutoff (never seen before) are kept in full.
         if not fresh.empty and last_seen:
             # Map each row to its series' cutoff (NaT for never-seen series);
             # keep rows with no cutoff, or strictly after it (boundary excluded).
-            cutoff = fresh["series_id"].map(last_seen)
-            keep = cutoff.isna() | (fresh["reference_date"] > cutoff)
+            # The tidy shape holds series_id as a string, hence the int cast.
+            cutoff = fresh["series_id"].astype(int).map(last_seen)
+            keep = cutoff.isna() | (fresh[date_col] > cutoff)
             fresh = fresh[keep].reset_index(drop=True)
         _log.debug(
             "%d new observations across %d series versus the existing data",
@@ -624,26 +745,33 @@ class BPStatClient:
         if not parts:
             return existing_df
         combined = pd.concat(parts, ignore_index=True)
-        return combined.sort_values(["series_id", "reference_date"]).reset_index(
-            drop=True
-        )
+        return combined.sort_values(["series_id", date_col]).reset_index(drop=True)
 
 
-def _load_existing(existing: pd.DataFrame | str | Path | None) -> pd.DataFrame:
+def _load_existing(
+    existing: pd.DataFrame | str | Path | None, *, tidy: bool = False
+) -> pd.DataFrame:
     """Normalise the ``existing`` argument into a validated DataFrame.
 
     Args:
         existing: A DataFrame, a CSV path, or ``None``.
+        tidy: ``existing`` is in the tidy shape (``date`` rather than
+            ``reference_date``; ``series_id`` and ``unit`` as strings).
 
     Returns:
-        A DataFrame whose ``reference_date`` column (if present and non-empty)
-        is parsed to ``datetime64``. An empty, correctly-typed frame is
-        returned for ``None``.
+        A DataFrame whose date column (if present and non-empty) is parsed to
+        ``datetime64``. An empty, correctly-typed frame is returned for
+        ``None``.
 
     Raises:
         ValueError: If required columns are missing from a non-empty input.
     """
-    empty_cols = ["series_id", "series_label", "reference_date", "value"]
+    date_col = _date_column(tidy=tidy)
+    empty_cols = (
+        list(_TIDY_COLUMNS)
+        if tidy
+        else ["series_id", "series_label", "reference_date", "value"]
+    )
     if existing is None:
         return pd.DataFrame(columns=empty_cols)
 
@@ -655,14 +783,21 @@ def _load_existing(existing: pd.DataFrame | str | Path | None) -> pd.DataFrame:
     if frame.empty:
         return frame
 
-    required = {"series_id", "reference_date"}
+    required = {"series_id", date_col}
     missing = required - set(frame.columns)
     if missing:
         msg = f"existing data is missing required column(s): {sorted(missing)}"
         raise ValueError(msg)
 
     # Comparisons rely on a real datetime dtype regardless of the source.
-    frame["reference_date"] = pd.to_datetime(frame["reference_date"], errors="coerce")
+    frame[date_col] = pd.to_datetime(frame[date_col], errors="coerce")
+    if tidy:
+        # Match the fresh tidy dtypes so concatenation and sorting line up after
+        # a CSV round-trip (which reads series_id back as an integer).
+        frame[date_col] = frame[date_col].astype("datetime64[ns]")
+        for col in ("series_id", "unit"):
+            if col in frame.columns:
+                frame[col] = frame[col].astype(pd.StringDtype())
     return frame
 
 
@@ -756,3 +891,179 @@ def _normalise_ids(series_ids: int | Iterable[int]) -> list[int]:
         return [series_ids]
     # Otherwise coerce each element (e.g. numpy ints from a DataFrame) to int.
     return [int(sid) for sid in series_ids]
+
+
+# --------------------------------------------------------------------------- #
+# Tidy output and polars
+# --------------------------------------------------------------------------- #
+
+# Column order of the tidy shape shared by the author's API wrappers.
+_TIDY_COLUMNS = ("date", "series_id", "value", "unit")
+
+# Cube dimension labels (EN and PT, accent-free and lower-case) that carry a
+# series' unit of measure and its periodicity.
+_UNIT_LABELS = ("unit of measure", "unidade de medida")
+_PERIODICITY_LABELS = ("periodicity", "periodicidade")
+
+# Last month of the first half-year.
+_MID_YEAR = 6
+
+# Periodicity-label keywords mapped to a pandas period alias, checked in order
+# ("semi-annual" must win over "annual"). "H" stands for half-years, which
+# pandas has no period for and is handled by hand.
+_PERIOD_ALIASES = (
+    ("semi", "H"),
+    ("semest", "H"),
+    ("month", "M"),
+    ("mensal", "M"),
+    ("quarter", "Q"),
+    ("trimest", "Q"),
+    ("annual", "Y"),
+    ("year", "Y"),
+    ("anual", "Y"),
+)
+
+
+def _fold(text: object) -> str:
+    """Return ``text`` lower-cased and stripped of accents, for label matching.
+
+    Args:
+        text: Any label.
+
+    Returns:
+        The folded text.
+    """
+    decomposed = unicodedata.normalize("NFKD", str(text))
+    return "".join(c for c in decomposed if not unicodedata.combining(c)).lower()
+
+
+def _cube_attribute(payload: dict[str, Any], names: tuple[str, ...]) -> str | None:
+    """Return the single category label of the cube dimension called ``names``.
+
+    In a single-series BPstat cube every non-time dimension has one category;
+    this reads the one whose dimension label (EN or PT) matches, e.g. the
+    "Unit of measure" or "Periodicity" dimension.
+
+    Args:
+        payload: A decoded JSON-stat cube for one series.
+        names: Accepted folded dimension labels.
+
+    Returns:
+        The category label, or ``None`` when the dimension is absent or has
+        more than one category.
+    """
+    dimensions = payload.get("dimension", {})
+    if not isinstance(dimensions, dict):
+        return None
+    for dim in dimensions.values():
+        if not isinstance(dim, dict) or _fold(dim.get("label", "")) not in names:
+            continue
+        labels = dim.get("category", {}).get("label", {})
+        if isinstance(labels, dict) and len(labels) == 1:
+            return str(next(iter(labels.values())))
+    return None
+
+
+def _period_alias(periodicity: str | None) -> str | None:
+    """Map a BPstat periodicity label to a period alias (``None`` if unknown).
+
+    Args:
+        periodicity: The series' periodicity label, in EN or PT.
+
+    Returns:
+        ``"M"``, ``"Q"``, ``"H"`` or ``"Y"``; ``None`` for daily, weekly or
+        unrecognised periodicities (the date is then kept as it is).
+    """
+    folded = _fold(periodicity or "")
+    return next((alias for key, alias in _PERIOD_ALIASES if key in folded), None)
+
+
+def _period_start(dates: pd.Series, periodicity: str | None) -> pd.Series:
+    """Move BPstat's period-end dates to the start of their period.
+
+    Args:
+        dates: ``reference_date`` values of one series (period end).
+        periodicity: That series' periodicity label.
+
+    Returns:
+        The period-start dates (``datetime64[ns]``); daily, weekly and unknown
+        periodicities keep the date, at midnight.
+    """
+    dates = pd.to_datetime(dates).astype("datetime64[ns]")
+    alias = _period_alias(periodicity)
+    if alias is None:
+        return dates.dt.normalize()
+    if alias == "H":
+        # First day of the half-year: January or July.
+        month = (dates.dt.month > _MID_YEAR).map({True: 7, False: 1})
+        return pd.to_datetime(
+            pd.DataFrame({"year": dates.dt.year, "month": month, "day": 1})
+        ).astype("datetime64[ns]")
+    return dates.dt.to_period(alias).dt.start_time.astype("datetime64[ns]")
+
+
+def _to_tidy(
+    frame: pd.DataFrame,
+    units: dict[int, str | None],
+    periodicities: dict[int, str | None],
+) -> pd.DataFrame:
+    """Convert a long observations frame into the shared tidy shape.
+
+    Args:
+        frame: Long output of :meth:`BPStatClient.get_observations`.
+        units: Unit-of-measure label per series id.
+        periodicities: Periodicity label per series id.
+
+    Returns:
+        A frame with exactly ``date``, ``series_id``, ``value`` and ``unit``,
+        sorted by ``series_id`` then ``date``.
+    """
+    ids = frame["series_id"].astype(int)
+    dates = pd.Series(pd.NaT, index=frame.index, dtype="datetime64[ns]")
+    for series_id in ids.unique():
+        rows = ids == series_id
+        dates[rows] = _period_start(
+            frame.loc[rows, "reference_date"], periodicities.get(int(series_id))
+        )
+    tidy = pd.DataFrame(
+        {
+            "date": dates,
+            "series_id": ids.astype(str).astype(pd.StringDtype()),
+            "value": pd.to_numeric(frame["value"], errors="coerce").astype("float64"),
+            "unit": ids.map(lambda sid: units.get(int(sid))).astype(pd.StringDtype()),
+        },
+        columns=list(_TIDY_COLUMNS),
+    )
+    return tidy.sort_values(["series_id", "date"], kind="stable").reset_index(drop=True)
+
+
+def _date_column(*, tidy: bool) -> str:
+    """Return the date column of the long (``reference_date``) or tidy shape.
+
+    Args:
+        tidy: Whether the frame is in the tidy shape.
+
+    Returns:
+        ``"date"`` or ``"reference_date"``.
+    """
+    return "date" if tidy else "reference_date"
+
+
+def _as_polars(frame: pd.DataFrame) -> pl.DataFrame:
+    """Convert a pandas frame to polars, importing polars only when asked.
+
+    Args:
+        frame: The frame to convert.
+
+    Returns:
+        The same data as a :class:`polars.DataFrame`.
+
+    Raises:
+        ImportError: If polars is not installed.
+    """
+    try:
+        import polars as pl  # optional extra, imported on demand
+    except ImportError as exc:
+        msg = 'polars is not installed; install it with pip install "bpstat-pt-api[polars]"'
+        raise ImportError(msg) from exc
+    return pl.from_pandas(frame)

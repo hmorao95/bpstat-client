@@ -19,6 +19,11 @@ Examples:
         bpstat observations 88877 --start 2000 --wide
         bpstat to-csv vat.csv 88877 88878
         bpstat to-excel vat.xlsx 88877
+        bpstat to-parquet vat.parquet 88877 --tidy
+
+    The tidy shape shared with the other wrappers::
+
+        bpstat observations 88877 --tidy
 
     Keep a CSV up to date incrementally::
 
@@ -225,6 +230,7 @@ class BPStatCLI:
         end: str | None = None,
         dimensions: bool = False,
         wide: bool = False,
+        tidy: bool = False,
     ) -> str:
         """Fetch observations and return them as CSV text (printed to stdout).
 
@@ -234,6 +240,8 @@ class BPStatCLI:
             end: Optional inclusive upper date bound (partial periods expand).
             dimensions: Add one column per non-time dimension.
             wide: Pivot to one column per series id.
+            tidy: Use the tidy shape (``date``, ``series_id``, ``value``,
+                ``unit``).
 
         Returns:
             The observations rendered as CSV text.
@@ -245,6 +253,7 @@ class BPStatCLI:
                 end=_as_text(end),
                 include_dimensions=dimensions,
                 wide=wide,
+                tidy=tidy,
             )
         return frame.to_csv(index=False)
 
@@ -256,6 +265,7 @@ class BPStatCLI:
         end: str | None = None,
         dimensions: bool = False,
         wide: bool = False,
+        tidy: bool = False,
     ) -> str:
         """Write observations to a CSV file (``bpstat to-csv PATH IDS...``).
 
@@ -266,6 +276,8 @@ class BPStatCLI:
             end: Optional inclusive upper date bound (partial periods expand).
             dimensions: Add one column per non-time dimension.
             wide: Pivot to one column per series id.
+            tidy: Use the tidy shape (``date``, ``series_id``, ``value``,
+                ``unit``).
 
         Returns:
             A status line with the number of rows written.
@@ -278,6 +290,7 @@ class BPStatCLI:
                 end=_as_text(end),
                 include_dimensions=dimensions,
                 wide=wide,
+                tidy=tidy,
             )
         return f"Wrote {rows} rows to {output}"
 
@@ -289,6 +302,7 @@ class BPStatCLI:
         end: str | None = None,
         dimensions: bool = False,
         wide: bool = False,
+        tidy: bool = False,
     ) -> str:
         """Write observations to an Excel workbook (``bpstat to-excel PATH IDS...``).
 
@@ -299,6 +313,8 @@ class BPStatCLI:
             end: Optional inclusive upper date bound (partial periods expand).
             dimensions: Add one column per non-time dimension.
             wide: Pivot to one column per series id.
+            tidy: Use the tidy shape (``date``, ``series_id``, ``value``,
+                ``unit``).
 
         Returns:
             A status line with the number of rows written.
@@ -311,14 +327,53 @@ class BPStatCLI:
                 end=_as_text(end),
                 include_dimensions=dimensions,
                 wide=wide,
+                tidy=tidy,
             )
         return f"Wrote {rows} rows to {output}"
+
+    def to_parquet(
+        self,
+        output: str,
+        *series_ids: int,
+        start: str | None = None,
+        end: str | None = None,
+        dimensions: bool = False,
+        wide: bool = False,
+        tidy: bool = False,
+    ) -> str:
+        """Write observations to a Parquet file (``bpstat to-parquet PATH IDS...``).
+
+        Args:
+            output: Destination ``.parquet`` path.
+            *series_ids: BPstat series ids.
+            start: Optional inclusive lower date bound.
+            end: Optional inclusive upper date bound (partial periods expand).
+            dimensions: Add one column per non-time dimension.
+            wide: Pivot to one column per series id.
+            tidy: Use the tidy shape (``date``, ``series_id``, ``value``,
+                ``unit``).
+
+        Returns:
+            A status line naming the file written.
+        """
+        with self._client() as client:
+            path = client.to_parquet(
+                output,
+                list(series_ids),
+                start=_as_text(start),
+                end=_as_text(end),
+                include_dimensions=dimensions,
+                wide=wide,
+                tidy=tidy,
+            )
+        return f"Wrote {path}"
 
     def update_csv(
         self,
         path: str,
         *series_ids: int,
         dimensions: bool = False,
+        tidy: bool = False,
     ) -> str:
         """Incrementally update a long-format CSV in place.
 
@@ -326,13 +381,16 @@ class BPStatCLI:
             path: The CSV to create or extend.
             *series_ids: Series to refresh; defaults to those already in the file.
             dimensions: Add one column per non-time dimension.
+            tidy: Keep the file in the tidy shape (use the same shape each run).
 
         Returns:
             A status line with the number of observations added.
         """
         ids = list(series_ids) or None
         with self._client() as client:
-            new_rows = client.update_csv(path, ids, include_dimensions=dimensions)
+            new_rows = client.update_csv(
+                path, ids, include_dimensions=dimensions, tidy=tidy
+            )
         return f"Added {len(new_rows)} observations to {path}"
 
     def new_observations(
@@ -340,6 +398,7 @@ class BPStatCLI:
         existing: str,
         *series_ids: int,
         dimensions: bool = False,
+        tidy: bool = False,
     ) -> str:
         """Print (as CSV) only the observations newer than those in a CSV.
 
@@ -347,6 +406,7 @@ class BPStatCLI:
             existing: A CSV previously written by this library.
             *series_ids: Series to check; defaults to those already in the file.
             dimensions: Add one column per non-time dimension.
+            tidy: ``existing`` is in the tidy shape.
 
         Returns:
             The missing observations rendered as CSV text.
@@ -354,7 +414,7 @@ class BPStatCLI:
         ids = list(series_ids) or None
         with self._client() as client:
             new_rows = client.new_observations(
-                existing, ids, include_dimensions=dimensions
+                existing, ids, include_dimensions=dimensions, tidy=tidy
             )
         return new_rows.to_csv(index=False)
 
