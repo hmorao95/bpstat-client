@@ -82,7 +82,7 @@ class BPStatClient:
                 omitted, the client creates and owns one.
             cache_dir: Directory for an on-disk response cache. When set, GET
                 responses are stored there and reused until ``cache_ttl``
-                elapses; ``None`` (default) disables caching.
+                elapses; ``None`` (default) or ``""`` disables caching.
             cache_ttl: Cache lifetime in seconds (default 24 h). Ignored unless
                 ``cache_dir`` is set.
         """
@@ -95,7 +95,9 @@ class BPStatClient:
         self._session = session or requests.Session()
         self._owns_session = session is None
         # Opt-in on-disk cache; create the directory eagerly so writes succeed.
-        self._cache_dir = Path(cache_dir) if cache_dir is not None else None
+        # Any falsy value (None or "") means off: Path("") would be the current
+        # directory, so "" must not silently cache there.
+        self._cache_dir = Path(cache_dir) if cache_dir else None
         self._cache_ttl = cache_ttl
         if self._cache_dir is not None:
             self._cache_dir.mkdir(parents=True, exist_ok=True)

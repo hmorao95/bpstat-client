@@ -173,6 +173,22 @@ def test_cache_serves_second_call(base_url, tmp_path):
 
 
 @responses.activate
+@pytest.mark.parametrize("off", [None, ""])
+def test_cache_off_for_none_and_empty(base_url, tmp_path, monkeypatch, off):
+    """``None`` and ``""`` both disable the cache; ``""`` must not cache in cwd."""
+    monkeypatch.chdir(tmp_path)
+    responses.get(f"{base_url}/domains/", json=[{"id": 1, "label": "x"}])
+    client = BPStatClient(cache_dir=off)
+
+    client.get_domains()
+    client.get_domains()
+
+    # Both calls went to the network and nothing was written to the cwd.
+    assert len(responses.calls) == 2
+    assert list(tmp_path.iterdir()) == []
+
+
+@responses.activate
 def test_cache_expires(base_url, tmp_path):
     """A zero TTL forces every request back to the network."""
     responses.get(f"{base_url}/domains/", json=[{"id": 1, "label": "x"}])
