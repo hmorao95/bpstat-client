@@ -7,9 +7,15 @@ individual tests can mutate them freely without leaking state into one another.
 from __future__ import annotations
 
 import copy
-from typing import Any
+import logging
+from typing import TYPE_CHECKING, Any
 
 import pytest
+
+from bpstat.__main__ import _CLI_HANDLER_FLAG
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 # Root URL every mocked ``responses`` route is registered against.
 BASE = "https://bpstat.bportugal.pt/data/v1"
@@ -75,3 +81,19 @@ def series_meta_2() -> dict[str, Any]:
 def jsonstat_payload() -> dict[str, Any]:
     """Return a fresh copy of the minimal JSON-stat observation cube."""
     return copy.deepcopy(_JSONSTAT)
+
+
+@pytest.fixture(autouse=True)
+def _reset_package_logger() -> Iterator[None]:
+    """Undo any CLI logging setup a test made, so tests stay independent.
+
+    The CLI attaches handlers to the ``bpstat`` logger; left in place, they would
+    keep writing to an earlier test's captured stderr.
+    """
+    yield
+    log = logging.getLogger("bpstat")
+    for handler in list(log.handlers):
+        if getattr(handler, _CLI_HANDLER_FLAG, False):
+            log.removeHandler(handler)
+            handler.close()
+    log.setLevel(logging.NOTSET)

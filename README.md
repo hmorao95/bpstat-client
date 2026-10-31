@@ -177,6 +177,9 @@ bpstat new-observations tax.csv
 # Portuguese labels / on-disk cache: constructor flags go before the subcommand
 bpstat --lang PT domains
 bpstat --cache-dir .bpstat-cache observations 88877
+
+# Progress on stderr, plus a full debug log (see Logging below)
+bpstat to-csv vat.csv 88877 --log-level info --log-file bpstat.log
 ```
 
 An API failure or invalid argument prints a one-line `Error: ...` message and
@@ -250,6 +253,36 @@ series, updated on the Bank's schedule. A few examples to get started:
 Run `bpstat domains` for the full list of domains, then use the
 [BPstat site](https://bpstat.bportugal.pt/) or `bpstat series <ids>` to find the
 numeric ids of the series you want.
+
+## Logging
+
+The library logs to the `bpstat` logger and stays silent until you attach a
+handler. Each request (path, query, HTTP status and elapsed time), cache hits and
+expiries, and each series fetched go out at `DEBUG`; one summary line per fetch,
+file export or incremental update goes out at `INFO`. The API needs no key, so
+there is nothing secret in the logs.
+
+```python
+import logging
+
+logging.basicConfig(format="%(asctime)s %(name)s %(levelname)s %(message)s")
+logging.getLogger("bpstat").setLevel(logging.INFO)
+```
+
+On the command line, two flags work with any subcommand (before or after it):
+
+```bash
+# Colored log lines on stderr; stdout keeps only the command's output
+bpstat observations 88877 --log-level info
+
+# Also append a full DEBUG log with timestamps
+bpstat update-csv tax.csv 88877 --log-file bpstat.log
+```
+
+`--log-level` takes `debug`, `info`, `warning` (the default, which keeps the
+CLI quiet) or `error`. When a command fails, the short error is printed as before
+and the full traceback goes to the log (visible with `--log-level debug`, always
+kept in `--log-file`).
 
 ## Development
 
