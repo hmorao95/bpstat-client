@@ -169,6 +169,10 @@ bpstat observations 88877 --start 2000 --wide
 # Extract to a CSV or Excel file (path first, then the ids)
 bpstat to-csv vat.csv 88877 88878
 bpstat to-excel vat.xlsx 88877 --start 2010 --wide
+bpstat to-parquet vat.parquet 88877 --tidy
+
+# The tidy shape shared with the other wrappers (date, series_id, value, unit)
+bpstat observations 88877 --tidy
 
 # Incrementally update a CSV, then show only what a CSV is missing
 bpstat update-csv tax.csv 88877 88878
@@ -184,6 +188,49 @@ bpstat to-csv vat.csv 88877 --log-level info --log-file bpstat.log
 
 An API failure or invalid argument prints a one-line `Error: ...` message and
 exits with status 1.
+
+## Tidy output
+
+`tidy=True` (opt-in; the default output is unchanged) returns the long shape
+shared by the author's other API wrappers, so BPstat series stack with other
+sources:
+
+```python
+client.get_observations([88877, 88878], tidy=True)
+```
+
+| Column | Content |
+|---|---|
+| `date` | Period **start**, `datetime64[ns]` (month → 1st, quarter → first month, year → 1 Jan) |
+| `series_id` | BPstat series id, as a string |
+| `value` | `float64` |
+| `unit` | The series' "Unit of measure" dimension (`<NA>` when the cube has none) |
+
+BPstat stamps observations at period end, so `date` is derived from
+`reference_date` and the series' "Periodicity" dimension; daily, weekly or
+unrecognised periodicities keep the date as is. A series whose early history
+has a coarser frequency than its periodicity label (for example quarterly
+observations in a "Monthly" series) gets the start of the labelled period.
+Rows are sorted by `series_id`, then `date`. `tidy` cannot be combined with
+`wide` or `include_dimensions`; it works with `to_csv`, `to_excel`,
+`to_parquet`, `update_csv`, `new_observations` and the CLI's `--tidy`.
+
+## Polars
+
+`as_polars=True` returns a `polars.DataFrame` (also with `tidy=True`). polars
+is an optional extra:
+
+```bash
+uv add "bpstat-pt-api[polars] @ git+https://github.com/hmorao95/bpstat-pt-api.git"
+```
+
+## Parquet
+
+```python
+client.to_parquet("vat.parquet", 88877, tidy=True)  # returns the path written
+```
+
+`pyarrow` is a runtime dependency.
 
 ## Incremental updates
 
@@ -231,8 +278,11 @@ missing = client.new_observations(have)
 my_store.append(missing)
 ```
 
-This works on the tidy long format; each stored series is assumed contiguous up
-to its latest date (gaps below that maximum are not backfilled).
+This works on the long format; each stored series is assumed contiguous up
+to its latest date (gaps below that maximum are not backfilled). Pass
+`tidy=True` to `update_csv`, `new_observations` or `update_observations` to keep
+a file in the tidy shape instead (the cutoff then applies to `date`); use the
+same shape for a given file.
 
 See [`examples/quickstart.py`](examples/quickstart.py) for a runnable,
 commented walkthrough (`uv run python examples/quickstart.py`).
