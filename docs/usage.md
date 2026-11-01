@@ -1,0 +1,216 @@
+# Usage
+
+## Browse, then fetch
+
+{py:class}`~bpstat.BPStatClient` walks the catalogue with
+{py:meth}`~bpstat.BPStatClient.get_domains` and
+{py:meth}`~bpstat.BPStatClient.get_datasets`, resolves series metadata with
+{py:meth}`~bpstat.BPStatClient.get_series` and
+{py:meth}`~bpstat.BPStatClient.get_series_one`, and downloads observations with
+{py:meth}`~bpstat.BPStatClient.get_observations`.
+
+```python
+from bpstat import BPStatClient
+
+# Use as a context manager so the HTTP session is closed for you.
+with BPStatClient(lang="EN") as client:
+    # Browse the catalogue: 77 domains, each grouping many series.
+    client.get_domains()
+
+    # Metadata for a single series (label, dataset, domains, last update).
+    series = client.get_series_one(88877)
+
+    # Tidy long DataFrame: series_id, series_label, reference_date, value.
+    client.get_observations([88877, 88878])
+
+    # Just VAT since 2000, wide (one column per series id, indexed by date).
+    client.get_observations(88877, start="2000", wide=True)
+
+    # Keep the non-time dimensions as extra columns (unit, sector, ...).
+    client.get_observations(88877, include_dimensions=True)
+```
+
+What the options mean:
+
+- `series_ids` accepts a single id (`88877`) or a list (`[88877, 88878]`). Ids
+  are the numbers BPstat assigns to each series; find them with
+  `bpstat domains` / `bpstat series ...` or on the
+  [BPstat site](https://bpstat.bportugal.pt/).
+- `lang` selects the label language, `"EN"` (default) or `"PT"`. It is set once
+  on the client and applies to every request.
+- `start` and `end` limit the date range, for example `start="2000-01"`. They
+  accept anything pandas parses as a date and default to no bound. A partial
+  `end` covers the whole period, so `end="2025"` includes all of 2025 (BPstat
+  stamps observations at period end).
+- `wide=False` (the default) gives one row per observation; `wide=True` gives
+  one column per series id.
+- `include_dimensions=True` adds one column per non-time dimension. It cannot
+  be combined with `wide=True`.
+
+Each series is fetched in its own request, so a single-series cube collapses
+cleanly and values are never mis-attributed between series. The raw cube is
+available from {py:meth}`~bpstat.BPStatClient.get_dataset_jsonstat`, and
+{py:func}`~bpstat.jsonstat_to_dataframe` parses any JSON-stat 2.0 dataset.
+
+## Tidy output
+
+`tidy=True` (opt-in; the default output is unchanged) returns the long shape
+shared by the author's other API wrappers, so BPstat series stack with other
+sources:
+
+```python
+client.get_observations([88877, 88878], tidy=True)
+```
+
+| Column | Content |
+|---|---|
+| `date` | Period **start**, `datetime64[ns]` (month → 1st, quarter → first month, year → 1 Jan) |
+| `series_id` | BPstat series id, as a string |
+| `value` | `float64` |
+| `unit` | The series' "Unit of measure" dimension (`<NA>` when the cube has none) |
+
+BPstat stamps observations at period end, so `date` is derived from
+`reference_date` and the series' "Periodicity" dimension; daily, weekly or
+unrecognised periodicities keep the date as is. Rows are sorted by `series_id`,
+then `date`. `tidy` cannot be combined with `wide` or `include_dimensions`; it
+works with `to_csv`, `to_excel`, `to_parquet`, `update_csv`,
+`new_observations` and the CLI's `--tidy`.
+
+## Polars
+
+`as_polars=True` returns a `polars.DataFrame` (also with `tidy=True`). Install
+the optional extra first (see {doc}`installation`).
+
+## Export
+
+```python
+client.to_csv("vat.csv", 88877)
+client.to_excel("vat.xlsx", [88877, 88878], start="2010", wide=True)
+client.to_parquet("vat.parquet", 88877, tidy=True)  # returns the path written
+```
+
+## Incremental updates
+
+{py:meth}`~bpstat.BPStatClient.update_csv` keeps a stored file current: the
+first run writes the full history, later runs read what the file holds, compute
+the latest `reference_date` per series, and append only the newer rows. Series
+not yet in the file are extracted in full; if nothing is newer, no rows are
+added.
+
+```python
+from bpstat import BPStatClient
+
+client = BPStatClient()
+
+# First run writes everything; later runs just add what's new.
+client.update_csv("tax.csv", [88877, 88878])
+new_rows = client.update_csv("tax.csv")  # returns only the rows it added
+```
+
+Under the hood this is {py:meth}`~bpstat.BPStatClient.update_observations`,
+which also works on in-memory DataFrames. `existing` accepts a long-format
+DataFrame, a path to a CSV written by this library, or `None` for a first run;
+the series to refresh are taken from `existing` unless you pass `series_ids`
+explicitly.
+
+If you keep your data somewhere other than a CSV,
+{py:meth}`~bpstat.BPStatClient.new_observations` returns *only* the rows you
+are missing (newer dates for series you track, plus every row of series you
+have never extracted):
+
+```python
+have = my_store.load()  # any long DataFrame with [series_id, reference_date, value]
+missing = client.new_observations(have)
+my_store.append(missing)
+```
+
+Each stored series is assumed contiguous up to its latest date (gaps below that
+maximum are not backfilled). Pass `tidy=True` to `update_csv`,
+`new_observations` or `update_observations` to keep a file in the tidy shape
+instead (the cutoff then applies to `date`); use the same shape for a given
+file.
+
+```{note}
+BPstat's dataset endpoint ignores server-side date filters, so the full series
+is fetched over the wire and trimmed client-side; the saving is in the rows
+returned/appended, not in bandwidth.
+```
+
+## Caching
+
+The on-disk response cache is off by default. Pass `cache_dir` to turn it on;
+repeat calls within `cache_ttl` seconds (24 hours by default) skip the network.
+`None` (the default) or `""` keeps it off.
+
+```python
+BPStatClient()  # no disk cache
+BPStatClient(cache_dir=".bpstat-cache")  # cache in that directory (created if missing)
+BPStatClient(cache_dir=".bpstat-cache", cache_ttl=3600)  # one-hour lifetime
+```
+
+## Errors
+
+Every package error derives from {py:class}`~bpstat.BPStatError`. A
+non-success HTTP response raises {py:class}`~bpstat.BPStatHTTPError` (with
+`status_code` and `url` attributes), and a series id with no metadata raises
+{py:class}`~bpstat.SeriesNotFoundError`.
+
+## Logging
+
+The library logs to the `bpstat` logger and stays silent until you attach a
+handler. Each request (path, query, HTTP status and elapsed time), cache hits
+and expiries, and each series fetched go out at `DEBUG`; one summary line per
+fetch, file export or incremental update goes out at `INFO`. The API needs no
+key, so there is nothing secret in the logs.
+
+```python
+import logging
+
+logging.basicConfig(format="%(asctime)s %(name)s %(levelname)s %(message)s")
+logging.getLogger("bpstat").setLevel(logging.INFO)
+```
+
+## Command line
+
+The CLI is generated from the library with python-fire: each method becomes a
+subcommand and each parameter a flag. Run `bpstat --help` to see them all
+(`python -m bpstat` works too; inside a uv project, prefix with `uv run`).
+
+```bash
+# List every statistical domain as {id: label}
+bpstat domains
+
+# Show metadata (label + description) for one or more series
+bpstat series 88877 88878
+
+# Stream a series to the terminal as CSV (with optional date range / wide pivot)
+bpstat observations 88877 --start 2000 --wide
+
+# Extract to a CSV, Excel or Parquet file (path first, then the ids)
+bpstat to-csv vat.csv 88877 88878
+bpstat to-excel vat.xlsx 88877 --start 2010 --wide
+bpstat to-parquet vat.parquet 88877 --tidy
+
+# Incrementally update a CSV, then show only what a CSV is missing
+bpstat update-csv tax.csv 88877 88878
+bpstat new-observations tax.csv
+
+# Portuguese labels / on-disk cache: constructor flags go before the subcommand
+bpstat --lang PT domains
+bpstat --cache-dir .bpstat-cache observations 88877
+```
+
+Two logging flags work with any subcommand (before or after it):
+
+```bash
+# Colored log lines on stderr; stdout keeps only the command's output
+bpstat observations 88877 --log-level info
+
+# Also append a full DEBUG log with timestamps
+bpstat update-csv tax.csv 88877 --log-file bpstat.log
+```
+
+`--log-level` takes `debug`, `info`, `warning` (the default, which keeps the
+CLI quiet) or `error`. An API failure or invalid argument prints a one-line
+`Error: ...` message and exits with status 1; the full traceback goes to the
+log (visible with `--log-level debug`, always kept in `--log-file`).
