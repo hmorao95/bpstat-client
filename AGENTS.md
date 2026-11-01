@@ -28,6 +28,17 @@ Layout:
 - `examples/`: runnable examples; `legacy_extraction_script.py` is kept verbatim
   for provenance and is excluded from ruff.
 
+Shared plumbing comes from [`wrapkit`](https://github.com/hmorao95/wrapkit),
+pinned by git tag in `pyproject.toml`: the package logger, CLI logging and the
+plain log-file formatter, the CLI's text and boolean-flag helpers, the tidy
+shape's column order/dtypes/sort, polars conversion and CSV/Parquet writing. Fix
+shared bugs there, release a tag, then bump the pin here. These stay here:
+`main()` calls Fire itself (wrapkit's `run()` returns `None`, and callers and
+tests use the subcommand's return value); the disk cache (keyed on URL plus
+query, logs the file name, a TTL <= 0 never hits); the inclusive end-of-period
+date filter and the period-start rule; Excel export (pandas' default sheet
+name); and the incremental helpers (per-series strictly-newer cutoff).
+
 ## Setup
 
 Managed with [uv](https://docs.astral.sh/uv/). One command:

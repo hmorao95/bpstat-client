@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The shared plumbing now comes from
+  [`wrapkit`](https://github.com/hmorao95/wrapkit) v0.2.0, a new runtime
+  dependency installed from GitHub by tag: the package logger, the CLI's
+  console/file logging and plain log-file formatter, the CLI date-bound text
+  helper, the tidy shape's column order, dtypes and sort, polars conversion,
+  and CSV/Parquet writing. `colorlog` now arrives through it (`fire` stays a
+  direct dependency, as `main()` still calls it). The public API, outputs and
+  messages are unchanged.
+- `--dimensions`, `--wide` and `--tidy` now work in any position, including
+  right before a series id (`bpstat observations --tidy 88877`); before, Fire
+  took the id as the flag's value.
+- In the tidy shape a blank unit-of-measure label is now `<NA>`, like a missing
+  one (it was an empty string).
 - `pre-commit` is no longer a dev dependency: run the hooks with
   `uvx pre-commit` (for example `uvx pre-commit install`). This drops
   `virtualenv` and `filelock` from `uv.lock`; filelock has no patched release

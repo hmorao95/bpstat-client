@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import logging
 import time
 import unicodedata
 from pathlib import Path
@@ -18,6 +17,9 @@ from urllib.parse import urlencode
 
 import pandas as pd
 import requests
+from wrapkit.frames import as_polars, empty_tidy, tidy_frame
+from wrapkit.io import write_frame
+from wrapkit.log import package_logger
 
 from bpstat.exceptions import BPStatHTTPError, SeriesNotFoundError
 from bpstat.jsonstat import jsonstat_to_dataframe
@@ -38,12 +40,11 @@ DEFAULT_BASE_URL = "https://bpstat.bportugal.pt/data/v1"
 DEFAULT_TIMEOUT = 30.0
 DEFAULT_CACHE_TTL = 86400.0  # 24 hours, matching a daily-refresh cadence.
 
-# The package logger. As a library it only emits records; the NullHandler keeps
+# The package logger. As a library it only emits records; its NullHandler keeps
 # them silent until an application (or the CLI, see ``bpstat.__main__``)
 # attaches a handler, e.g. ``logging.getLogger("bpstat").setLevel("DEBUG")``.
 # The API is public and keyless, so there is nothing to redact.
-_log = logging.getLogger("bpstat")
-_log.addHandler(logging.NullHandler())
+_log = package_logger("bpstat")
 
 
 class BPStatClient:
@@ -468,7 +469,7 @@ class BPStatClient:
             wide=wide,
             tidy=tidy,
         )
-        frame.to_csv(path, index=False)
+        write_frame(frame, path, "csv")
         _log.info("Wrote %d rows to %s", len(frame), path)
         return len(frame)
 
@@ -549,8 +550,7 @@ class BPStatClient:
         if wide:
             # Parquet column names must be strings; wide columns are series ids.
             frame.columns = [str(c) for c in frame.columns]
-        parquet_path = Path(path)
-        frame.to_parquet(parquet_path, index=False)
+        parquet_path = write_frame(frame, path, "parquet")
         _log.info("Wrote %d rows to %s", len(frame), parquet_path)
         return parquet_path
 
@@ -1020,6 +1020,8 @@ def _to_tidy(
         A frame with exactly ``date``, ``series_id``, ``value`` and ``unit``,
         sorted by ``series_id`` then ``date``.
     """
+    if frame.empty:
+        return empty_tidy(["series_id"])
     ids = frame["series_id"].astype(int)
     dates = pd.Series(pd.NaT, index=frame.index, dtype="datetime64[ns]")
     for series_id in ids.unique():
@@ -1030,13 +1032,14 @@ def _to_tidy(
     tidy = pd.DataFrame(
         {
             "date": dates,
-            "series_id": ids.astype(str).astype(pd.StringDtype()),
-            "value": pd.to_numeric(frame["value"], errors="coerce").astype("float64"),
-            "unit": ids.map(lambda sid: units.get(int(sid))).astype(pd.StringDtype()),
-        },
-        columns=list(_TIDY_COLUMNS),
+            "series_id": ids.astype(str),
+            "value": frame["value"],
+            "unit": ids.map(lambda sid: units.get(int(sid))),
+        }
     )
-    return tidy.sort_values(["series_id", "date"], kind="stable").reset_index(drop=True)
+    # wrapkit applies the shared column order, dtypes (a missing or blank unit
+    # is <NA>) and the sort by series_id, then date.
+    return tidy_frame(tidy, ["series_id"])
 
 
 def _date_column(*, tidy: bool) -> str:
@@ -1058,14 +1061,7 @@ def _as_polars(frame: pd.DataFrame) -> pl.DataFrame:
         frame: The frame to convert.
 
     Returns:
-        The same data as a :class:`polars.DataFrame`.
-
-    Raises:
-        ImportError: If polars is not installed.
+        The same data as a :class:`polars.DataFrame`; an ``ImportError`` naming
+        the ``polars`` extra is raised if polars is not installed.
     """
-    try:
-        import polars as pl  # optional extra, imported on demand
-    except ImportError as exc:
-        msg = 'polars is not installed; install it with pip install "bpstat-pt-api[polars]"'
-        raise ImportError(msg) from exc
-    return pl.from_pandas(frame)
+    return as_polars(frame, "bpstat-pt-api")
