@@ -62,6 +62,8 @@ uv run pytest                                           # also checks pyproject 
 uv run --group docs sphinx-build -W --keep-going -b html docs docs/_build/html   # docs build, warnings are errors
 ```
 
+`uv run pytest` also enforces test coverage >= 95% (`fail_under` in
+`[tool.coverage.report]`).
 The docs build runs in its own workflow (`.github/workflows/docs.yml`), which
 uploads the HTML as a `docs-html` artifact; the site is not deployed. Pages live
 in `docs/` (MyST Markdown, plus `api.rst` for autodoc): keep `usage.md` in step
