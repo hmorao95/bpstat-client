@@ -16,11 +16,14 @@ classifiers = [
 dependencies = [
     "requests>=2.31.0",
     "pandas>=2.2.2",
+    # Imported directly by main() (whose return value callers use); wrapkit
+    # also depends on it.
     "fire>=0.6.0",
     "openpyxl>=3.1.0",
     "typing-extensions>=4.15.0; python_version < '3.11'",
-    "colorlog>=6.8",
     "pyarrow>=15.0",
+    # Shared plumbing (CLI logging, tidy/polars helpers, writers), by tag.
+    "wrapkit @ git+https://github.com/hmorao95/wrapkit@v0.2.0",
 ]
 
 [project.urls]
@@ -71,6 +74,10 @@ default-groups = ["dev", "typing"]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+[tool.hatch.metadata]
+# wrapkit is installed from GitHub by tag (it is not on PyPI).
+allow-direct-references = true
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/bpstat"]
 
@@ -80,8 +87,9 @@ packages = ["src/bpstat"]
 [tool.deptry.per_rule_ignores]
 # typing-extensions is only imported on Python < 3.11 (behind a version check),
 # and openpyxl and pyarrow are used at runtime by pandas (Excel and Parquet
-# export), not imported directly.
-DEP002 = ["typing-extensions", "openpyxl", "pyarrow"]
+# export), not imported directly. The polars extra is imported by wrapkit
+# (colorlog also comes with wrapkit).
+DEP002 = ["typing-extensions", "openpyxl", "pyarrow", "polars"]
 
 # --------------------------------------------------------------------------- #
 # codespell

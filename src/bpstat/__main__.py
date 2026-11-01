@@ -36,49 +36,31 @@ Examples:
 
 from __future__ import annotations
 
-import logging
 import sys
 from typing import Any
+
+from wrapkit.cli import as_text, bind_bool_flags
+from wrapkit.log import LOG_LEVELS, PlainFormatter, configure_logging, package_logger
 
 from bpstat.client import BPStatClient
 from bpstat.exceptions import BPStatError
 
 # The package logger (the client logs to it); the CLI attaches its handlers here.
-_log = logging.getLogger("bpstat")
+_log = package_logger("bpstat")
 
 # Levels accepted by the ``--log-level`` flag.
-_LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
+_LOG_LEVELS = LOG_LEVELS
 
 # Marks the handlers the CLI installs, so reconfiguring replaces them instead of
 # stacking duplicates.
 _CLI_HANDLER_FLAG = "_bpstat_cli_handler"
 
+# Boolean subcommand flags, pinned to ``True`` so a bare flag works in any
+# position (``bpstat observations --tidy 88877``).
+_BOOL_FLAGS = ("dimensions", "wide", "tidy")
 
-class _PlainFormatter(logging.Formatter):
-    """
-    A file formatter that always renders tracebacks without color.
-
-    ``logging`` caches a record's formatted traceback in ``exc_text`` for the
-    next handler. The colored console formatter (on Python 3.13+) renders it
-    with ANSI color codes, which would then leak into the log file; this
-    formatter ignores the cache and formats the traceback itself.
-    """
-
-    def format(self, record: logging.LogRecord) -> str:
-        """
-        Format a record, re-rendering any traceback as plain text.
-
-        Args:
-            record (logging.LogRecord): The record to format.
-
-        Returns:
-            str: The formatted line(s).
-        """
-        cached, record.exc_text = record.exc_text, None
-        try:
-            return super().format(record)
-        finally:
-            record.exc_text = cached
+# The log-file formatter: always renders tracebacks without color.
+_PlainFormatter = PlainFormatter
 
 
 def _configure_logging(level: str = "WARNING", log_file: str | None = None) -> None:
@@ -100,69 +82,20 @@ def _configure_logging(level: str = "WARNING", log_file: str | None = None) -> N
     Raises:
         ValueError: If ``level`` is not one of the accepted names.
     """
-    # Imported lazily, like fire: only the CLI needs colored output.
-    import colorlog
-
+    # Validated here, not only in wrapkit: Fire may hand over a non-string
+    # (``--log-level 10``), which this message reports as given.
     name = str(level).upper()
     if name not in _LOG_LEVELS:
         msg = f"log_level must be one of {', '.join(_LOG_LEVELS)}, got {level!r}."
         raise ValueError(msg)
-    console_level = getattr(logging, name)
-
-    # Drop the handlers a previous call installed, keep anything else.
-    for handler in list(_log.handlers):
-        if getattr(handler, _CLI_HANDLER_FLAG, False):
-            _log.removeHandler(handler)
-            handler.close()
-
-    console = colorlog.StreamHandler(sys.stderr)
-    console.setLevel(console_level)
-    console.setFormatter(
-        colorlog.ColoredFormatter(
-            "%(log_color)s%(asctime)s - %(levelname)s%(reset)s %(message)s",
-            datefmt="%H:%M:%S",
-            log_colors={
-                "DEBUG": "cyan",
-                "INFO": "green",
-                "WARNING": "yellow",
-                "ERROR": "red",
-                "CRITICAL": "red,bg_white",
-            },
-        )
-    )
-    handlers: list[logging.Handler] = [console]
-
-    if log_file:
-        file_handler = logging.FileHandler(log_file, mode="a", encoding="utf-8")
-        file_handler.setLevel(logging.DEBUG)
-        file_handler.setFormatter(
-            _PlainFormatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s")
-        )
-        handlers.append(file_handler)
-
-    for handler in handlers:
-        setattr(handler, _CLI_HANDLER_FLAG, True)
-        _log.addHandler(handler)
-    # The logger must pass the most verbose level any handler wants.
-    _log.setLevel(logging.DEBUG if log_file else console_level)
+    configure_logging(_log, name, log_file, flag=_CLI_HANDLER_FLAG)
 
 
-def _as_text(value: object) -> str | None:
-    """Return a CLI date bound as text, leaving ``None`` alone.
-
-    Python Fire converts number-like values, so ``--start 2025`` arrives as the
-    int ``2025`` while ``--start 2025-01`` stays a string. The client parses the
-    bounds with pandas, which reads a bare int as nanoseconds since 1970 (so
-    ``--start 2025`` kept every row); passing the text on keeps a bare year
-    meaning that year.
-
-    Args:
-        value: The raw value Fire parsed for a ``start``/``end`` flag.
-
-    Returns:
-        ``None`` if no value was given, otherwise ``str(value)``.
-    """
-    return None if value is None else str(value)
+# Return a CLI date bound as text, leaving ``None`` alone. Fire converts
+# number-like values, so ``--start 2025`` arrives as the int ``2025``; pandas
+# would read a bare int as nanoseconds since 1970 (keeping every row), so the
+# text is passed on and a bare year keeps meaning that year.
+_as_text = as_text
 
 
 class BPStatCLI:
@@ -433,10 +366,15 @@ def main(argv: list[str] | None = None) -> Any:
         SystemExit: With code 1 after printing a concise message for an expected
             error (API failure, unknown series, invalid arguments).
     """
+    # Not wrapkit's run(): that returns None, and callers (and the tests) use
+    # the subcommand's return value.
     import fire  # Imported lazily so importing the library does not load Fire.
 
+    args = list(sys.argv[1:] if argv is None else argv)
     try:
-        return fire.Fire(BPStatCLI, command=argv, name="bpstat")
+        return fire.Fire(
+            BPStatCLI, command=bind_bool_flags(args, _BOOL_FLAGS), name="bpstat"
+        )
     except (BPStatError, ValueError) as exc:
         # The traceback still goes to the log (shown with --log-level DEBUG and
         # always written to --log-file).
