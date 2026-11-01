@@ -59,6 +59,11 @@ typing = [
     "types-requests>=2.31.0",
     "ty>=0.0.1a1",
 ]
+docs = [
+    "sphinx>=7.3",
+    "pydata-sphinx-theme>=0.15",
+    "myst-parser>=3.0",
+]
 
 [tool.uv]
 default-groups = ["dev", "typing"]
@@ -83,7 +88,7 @@ DEP002 = ["typing-extensions", "openpyxl", "pyarrow"]
 # codespell
 # --------------------------------------------------------------------------- #
 [tool.codespell]
-skip = "*.lock,.git,.venv,*.csv,*.xlsx"
+skip = "*.lock,.git,.venv,*.csv,*.xlsx,_build"
 # "unparseable" is an accepted spelling variant here, not a typo; "anual" is
 # the Portuguese periodicity label matched in tidy mode.
 ignore-words-list = "unparseable,anual"
@@ -108,7 +113,9 @@ line-length = 88
 indent-width = 4
 # The legacy reference script is kept verbatim for provenance; it predates the
 # package and is not held to its lint/format rules.
-extend-exclude = ["examples/legacy_extraction_script.py"]
+# The Sphinx config is boilerplate with its own conventions; keep it out of the
+# lint/format surface (docstring coverage and typing gates ignore it too).
+extend-exclude = ["examples/legacy_extraction_script.py", "docs"]
 
 [tool.ruff.format]
 quote-style = "double"
