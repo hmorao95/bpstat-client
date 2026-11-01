@@ -368,8 +368,8 @@ and never touch the BPstat API.
 standard file hygiene checks on every commit:
 
 ```bash
-uv run pre-commit install       # one-time, enables the git hook
-uv run pre-commit run --all-files
+uvx pre-commit install       # one-time, enables the git hook
+uvx pre-commit run --all-files
 ```
 
 Build the sdist and wheel with `uv build`. Release notes are kept in
