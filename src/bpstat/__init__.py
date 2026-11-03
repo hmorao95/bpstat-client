@@ -14,7 +14,7 @@ from bpstat.jsonstat import jsonstat_to_dataframe
 from bpstat.models import Dataset, Domain, Series
 
 # Keep in sync with [project.version] in pyproject.toml and CITATION.cff.
-__version__ = "0.4.0"
+__version__ = "0.4.1"
 
 # __all__ defines the supported API and what `from bpstat import *` exposes.
 __all__ = [
