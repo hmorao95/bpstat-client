@@ -7,18 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-04
+
 ### Fixed
 
-- wrapkit is now pinned at v0.2.4 (was v0.2.1). Incremental updates keep
-  codes such as `"NA"` as text when they read back the stored CSV (they
-  were read as missing, so those rows turned into duplicates), and no
-  longer crash when a compared column goes between missing and a value. A
-  cache entry left half-written by a crash is re-fetched instead of raising.
-  A zero-byte stored CSV now counts as no prior extract.
-- wrapkit is now pinned at v0.2.5 (was v0.2.4). Incremental updates match
-  a numeric key whether it reads `110` or `110.0` (a key column turns
-  float when a fetch has a gap in it), so a revised row replaces the
-  stored one instead of being added next to it.
 - `update_csv` (and the CLI's `update-csv`) now picks up Banco de Portugal
   revisions. It used to keep only dates after the last one stored, so a
   revised value already in the file was never updated. Each run now
@@ -32,6 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   parsing, so a full-precision value is not mistaken for a revision.
   `update_observations` and `new_observations` still return only strictly
   newer dates.
+- wrapkit is now pinned at v0.2.6 (was v0.2.1), which brings these fixes:
+  - Comparing a column that goes between missing and a value no longer crashes
+    the update.
+  - A numeric key matches whether it reads `110` or `110.0`, so a revised row
+    replaces the stored one instead of being added next to it.
 
 ## [0.4.1] - 2026-11-03
 
@@ -202,7 +199,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Test suite (48 tests) with mocked HTTP, and a GitHub Actions CI workflow
   running ruff, mypy, and pytest across Python 3.10–3.12.
 
-[Unreleased]: https://github.com/hmorao95/bpstat-pt-api/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/hmorao95/bpstat-pt-api/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/hmorao95/bpstat-pt-api/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/hmorao95/bpstat-pt-api/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/hmorao95/bpstat-pt-api/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/hmorao95/bpstat-pt-api/compare/v0.2.1...v0.3.0

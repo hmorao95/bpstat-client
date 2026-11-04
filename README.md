@@ -382,7 +382,7 @@ Build the sdist and wheel with `uv build`. Release notes are kept in
 
 If you use this package, please cite it (see [CITATION.cff](CITATION.cff)):
 
-> Morão, H. (2026). *bpstat-pt-api* (version 0.4.1). https://github.com/hmorao95/bpstat-pt-api
+> Morão, H. (2026). *bpstat-pt-api* (version 0.5.0). https://github.com/hmorao95/bpstat-pt-api
 
 Please also credit the underlying data source, BPstat (Banco de Portugal).
 
