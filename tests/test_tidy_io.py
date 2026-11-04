@@ -283,6 +283,28 @@ def test_update_csv_tidy(
     assert client.new_observations(str(csv), tidy=True).empty
 
 
+@responses.activate
+def test_update_csv_tidy_upserts_revisions(
+    base_url: str, series_meta: dict[str, Any], tmp_path: Path
+) -> None:
+    """A revised tidy value overwrites the stored row instead of being dropped."""
+    before = _cube(["2020-01-31", "2020-02-29"], [1.0, 2.0], unit="EUR")
+    after = _cube(["2020-01-31", "2020-02-29"], [1.0, 2.5], unit="EUR")
+    responses.get(f"{base_url}/series/", json=[series_meta])
+    for cube in (before, after):
+        responses.get(f"{base_url}/domains/10/datasets/abc123/", json=cube)
+    client = BPStatClient()
+    csv = tmp_path / "t.csv"
+    client.update_csv(csv, 88877, tidy=True)
+
+    changed = client.update_csv(csv, tidy=True)
+
+    assert changed["date"].tolist() == [pd.Timestamp("2020-02-01")]
+    stored = pd.read_csv(csv)
+    assert list(stored.columns) == TIDY_COLUMNS
+    assert stored["value"].tolist() == [1.0, 2.5]
+
+
 def test_load_existing_tidy_requires_date(tmp_path: Path) -> None:
     """A long-shape file passed with tidy=True is rejected clearly."""
     csv = tmp_path / "long.csv"
@@ -317,7 +339,7 @@ def test_cli_tidy_parquet_and_update_csv(
 
     csv = tmp_path / "u.csv"
     assert main(["update-csv", str(csv), "88877", "--tidy"]) == (
-        f"Added 2 observations to {csv}"
+        f"Added or revised 2 observations in {csv}"
     )
     assert main(["new-observations", str(csv), "--tidy"]).strip() == (
         "date,series_id,value,unit"

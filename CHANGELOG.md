@@ -19,6 +19,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a numeric key whether it reads `110` or `110.0` (a key column turns
   float when a fetch has a gap in it), so a revised row replaces the
   stored one instead of being added next to it.
+- `update_csv` (and the CLI's `update-csv`) now picks up Banco de Portugal
+  revisions. It used to keep only dates after the last one stored, so a
+  revised value already in the file was never updated. Each run now
+  re-checks, per series, the observations from `lookback_days` (new
+  argument and `--lookback-days` flag, default 730) before the last stored
+  date and overwrites stored values that changed; older history is left as
+  stored. The rows a run returns, and the count in its log line and CLI
+  status line (now "Added or revised N observations in <path>"), include
+  revised rows. The first run after upgrading rewrites any values revised
+  in the last two years. The stored CSV is now read back with exact float
+  parsing, so a full-precision value is not mistaken for a revision.
+  `update_observations` and `new_observations` still return only strictly
+  newer dates.
 
 ## [0.4.1] - 2026-11-03
 

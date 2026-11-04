@@ -26,7 +26,7 @@ that is awkward to consume directly. This wrapper handles that for you:
 - Fetches each series in its own request, so a single-series cube collapses
   cleanly and values are never mis-attributed between series.
 - Exports to CSV or Excel in one call, and updates a stored file incrementally:
-  only pull observations newer than what you already have.
+  pull only new observations, plus recent ones that have been revised.
 - Optional on-disk response cache, so repeat calls skip the network.
 - Exposes typed models (`Domain`, `Dataset`, `Series`) and a fully typed
   client (strict `mypy` and `ty`, PEP 561 `py.typed`).
@@ -244,20 +244,23 @@ everything into your result each run:
 - If nothing is newer, no rows are added.
 
 `update_csv()` does this against a file for you: first run writes the full
-history, later runs append only the new month(s).
+history, later runs append the new month(s) and also pick up Banco de Portugal
+revisions. For each series it re-checks the observations from `lookback_days`
+(730, two years, by default) before the last stored date and overwrites stored
+values that have changed; older stored history is left as it is.
 
 ```python
 from bpstat import BPStatClient
 
 client = BPStatClient()
 
-# First run writes everything; later runs just add what's new.
+# First run writes everything; later runs add what's new or revised.
 client.update_csv("tax.csv", [88877, 88878])
-new_rows = client.update_csv("tax.csv")  # returns only the rows it added
+changed = client.update_csv("tax.csv")  # returns the rows added or revised
 ```
 
-Under the hood this is `update_observations()`, which also works on in-memory
-DataFrames. `existing` accepts a long-format DataFrame, a path to a CSV written
+`update_observations()` does the strictly-newer step on in-memory DataFrames
+(it does not look back for revisions). `existing` accepts a long-format DataFrame, a path to a CSV written
 by this library, or `None` for a first run; the series to refresh are taken
 from `existing` unless you pass `series_ids` explicitly.
 

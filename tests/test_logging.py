@@ -135,7 +135,7 @@ def test_update_csv_logs_the_upsert(
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """When new observations arrive, update_csv logs how many it added."""
+    """When new observations arrive, update_csv logs how many it upserted."""
     _mock_observations(base_url, series_meta, jsonstat_payload)
     path = tmp_path / "tax.csv"
     path.write_text(
@@ -145,7 +145,7 @@ def test_update_csv_logs_the_upsert(
     )
     with caplog.at_level(logging.INFO, logger="bpstat"):
         BPStatClient().update_csv(path)
-    assert f"Added 1 new observations to {path} (2 rows total)" in caplog.text
+    assert f"Added or revised 1 observations in {path} (2 rows total)" in caplog.text
 
 
 # --------------------------------------------------------------------------- #

@@ -92,23 +92,25 @@ client.to_parquet("vat.parquet", 88877, tidy=True)  # returns the path written
 ## Incremental updates
 
 {py:meth}`~bpstat.BPStatClient.update_csv` keeps a stored file current: the
-first run writes the full history, later runs read what the file holds, compute
-the latest `reference_date` per series, and append only the newer rows. Series
-not yet in the file are extracted in full; if nothing is newer, no rows are
-added.
+first run writes the full history, later runs read what the file holds and, for
+each series, re-check the observations from `lookback_days` (730, two years, by
+default) before its latest stored date. New dates are appended and values Banco
+de Portugal has revised overwrite the stored ones; older stored history is left
+as it is. Series not yet in the file are extracted in full; if nothing is new or
+revised, the file is not touched.
 
 ```python
 from bpstat import BPStatClient
 
 client = BPStatClient()
 
-# First run writes everything; later runs just add what's new.
+# First run writes everything; later runs add what's new or revised.
 client.update_csv("tax.csv", [88877, 88878])
-new_rows = client.update_csv("tax.csv")  # returns only the rows it added
+changed = client.update_csv("tax.csv")  # returns the rows added or revised
 ```
 
-Under the hood this is {py:meth}`~bpstat.BPStatClient.update_observations`,
-which also works on in-memory DataFrames. `existing` accepts a long-format
+{py:meth}`~bpstat.BPStatClient.update_observations` does the strictly-newer
+step on in-memory DataFrames (it does not look back for revisions). `existing` accepts a long-format
 DataFrame, a path to a CSV written by this library, or `None` for a first run;
 the series to refresh are taken from `existing` unless you pass `series_ids`
 explicitly.

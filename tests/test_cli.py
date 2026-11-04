@@ -74,7 +74,7 @@ def test_cli_to_csv(base_url, series_meta, jsonstat_payload, tmp_path):
 
 @responses.activate
 def test_cli_update_csv(base_url, series_meta, jsonstat_payload, tmp_path):
-    """``bpstat update-csv`` reports how many observations it added."""
+    """``bpstat update-csv`` reports how many observations it added or revised."""
     responses.get(f"{base_url}/series/", json=[series_meta])
     responses.get(f"{base_url}/domains/10/datasets/abc123/", json=jsonstat_payload)
     path = tmp_path / "tax.csv"
@@ -82,7 +82,26 @@ def test_cli_update_csv(base_url, series_meta, jsonstat_payload, tmp_path):
     result = main(["update-csv", str(path), "88877"])
 
     assert path.exists()
-    assert "Added 2 observations" in result
+    assert "Added or revised 2 observations" in result
+
+
+@responses.activate
+def test_cli_update_csv_lookback_days(
+    base_url, series_meta, jsonstat_payload, tmp_path
+):
+    """``--lookback-days`` reaches the client: 0 skips an older revision."""
+    responses.get(f"{base_url}/series/", json=[series_meta])
+    route = f"{base_url}/domains/10/datasets/abc123/"
+    responses.get(route, json=jsonstat_payload)
+    revised = dict(jsonstat_payload, value=[150.0, 200.0])  # January revised
+    responses.get(route, json=revised)
+    path = tmp_path / "tax.csv"
+    main(["update-csv", str(path), "88877"])
+
+    result = main(["update-csv", str(path), "--lookback-days", "0"])
+
+    assert result == f"Added or revised 0 observations in {path}"
+    assert pd.read_csv(path)["value"].tolist() == [100.0, 200.0]
 
 
 @responses.activate
