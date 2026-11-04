@@ -855,14 +855,18 @@ def _load_existing(
     if existing is None:
         return pd.DataFrame(columns=empty_cols)
 
-    # Accept either an in-memory frame or a CSV path on disk. "round_trip"
-    # reads back exactly the floats to_csv wrote (pandas' default parser can be
-    # one unit in the last place off, which would look like a revision).
-    frame = (
-        pd.read_csv(existing, float_precision="round_trip")
-        if isinstance(existing, (str, Path))
-        else existing.copy()
-    )
+    # Accept either an in-memory frame or a CSV path on disk.
+    if isinstance(existing, (str, Path)):
+        # Read ``value`` as text and convert it with astype, which gives back
+        # exactly the floats to_csv wrote. pandas' default CSV parser (and
+        # pd.to_numeric before pandas 3.1) can be one unit in the last place
+        # off, which would look like a revision; float_precision="round_trip"
+        # is deprecated in pandas 3.1. Other columns keep their parsed dtypes.
+        frame = pd.read_csv(existing, dtype={"value": str})
+        if "value" in frame.columns:
+            frame["value"] = frame["value"].astype("float64")
+    else:
+        frame = existing.copy()
 
     if frame.empty:
         return frame
