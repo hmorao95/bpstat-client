@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from typing import cast
 
 import pandas as pd
@@ -135,6 +136,96 @@ def test_update_csv_first_run_then_incremental(
     second = BPStatClient().update_csv(path)
     assert second.empty
     assert len(pd.read_csv(path)) == 2
+
+
+def _revised(jsonstat_payload, values):
+    """Return the fixture cube with new values and a third month (2020-03).
+
+    Args:
+        jsonstat_payload: The two-month fixture cube.
+        values: Three values, one per month.
+
+    Returns:
+        The revised and extended cube.
+    """
+    cube = copy.deepcopy(jsonstat_payload)
+    category = cube["dimension"]["reference_date"]["category"]
+    category["index"]["2020-03"] = 2
+    category["label"]["2020-03"] = "2020-03-01"
+    cube["size"] = [3]
+    cube["value"] = values
+    return cube
+
+
+@responses.activate
+def test_update_csv_upserts_revisions(
+    base_url, series_meta, jsonstat_payload, tmp_path
+):
+    """A later run picks up a revised past value as well as the new month."""
+    responses.get(f"{base_url}/series/", json=[series_meta])
+    route = f"{base_url}/domains/10/datasets/abc123/"
+    responses.get(route, json=jsonstat_payload)
+    # BdP revises February (200 -> 250) and publishes March.
+    responses.get(route, json=_revised(jsonstat_payload, [100.0, 250.0, 300.0]))
+    path = tmp_path / "tax.csv"
+    client = BPStatClient()
+    client.update_csv(path, [88877])
+
+    changed = client.update_csv(path)
+
+    assert changed["reference_date"].tolist() == [
+        pd.Timestamp("2020-02-01"),
+        pd.Timestamp("2020-03-01"),
+    ]
+    stored = pd.read_csv(path)
+    # The revised row replaces the stored one; nothing is duplicated.
+    assert stored["reference_date"].tolist() == [
+        "2020-01-01",
+        "2020-02-01",
+        "2020-03-01",
+    ]
+    assert stored["value"].tolist() == [100.0, 250.0, 300.0]
+
+
+@responses.activate
+def test_update_csv_lookback_window(base_url, series_meta, jsonstat_payload, tmp_path):
+    """Revisions older than ``lookback_days`` before the last date are left alone."""
+    responses.get(f"{base_url}/series/", json=[series_meta])
+    route = f"{base_url}/domains/10/datasets/abc123/"
+    responses.get(route, json=jsonstat_payload)
+    # Both stored months are revised; only the last stored date is in the window.
+    responses.get(route, json=_revised(jsonstat_payload, [150.0, 250.0, 300.0]))
+    path = tmp_path / "tax.csv"
+    client = BPStatClient()
+    client.update_csv(path, [88877])
+
+    changed = client.update_csv(path, lookback_days=0)
+
+    assert changed["value"].tolist() == [250.0, 300.0]
+    assert pd.read_csv(path)["value"].tolist() == [100.0, 250.0, 300.0]
+
+
+@responses.activate
+def test_update_csv_full_precision_value_is_not_a_revision(
+    base_url, series_meta, jsonstat_payload, tmp_path
+):
+    """A float that pandas' default CSV parser reads 1 ULP off is not "revised"."""
+    # 0.04097352393619469 reads back as 0.0409735239361947 by default.
+    jsonstat_payload["value"] = [0.04097352393619469, 200.0]
+    _mock_one_series(base_url, series_meta, jsonstat_payload)
+    path = tmp_path / "tax.csv"
+    client = BPStatClient()
+    client.update_csv(path, [88877])
+    before = path.read_bytes()
+
+    assert client.update_csv(path).empty
+    assert path.read_bytes() == before
+
+
+def test_update_csv_rejects_negative_lookback(tmp_path):
+    """A negative look-back is an error, not a silent no-op."""
+    with pytest.raises(ValueError, match="lookback_days"):
+        BPStatClient().update_csv(tmp_path / "tax.csv", 88877, lookback_days=-1)
 
 
 @responses.activate

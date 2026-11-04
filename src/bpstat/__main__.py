@@ -42,7 +42,7 @@ from typing import Any
 from wrapkit.cli import as_text, bind_bool_flags
 from wrapkit.log import LOG_LEVELS, PlainFormatter, configure_logging, package_logger
 
-from bpstat.client import BPStatClient
+from bpstat.client import DEFAULT_LOOKBACK_DAYS, BPStatClient
 from bpstat.exceptions import BPStatError
 
 # The package logger (the client logs to it); the CLI attaches its handlers here.
@@ -307,6 +307,7 @@ class BPStatCLI:
         *series_ids: int,
         dimensions: bool = False,
         tidy: bool = False,
+        lookback_days: int = DEFAULT_LOOKBACK_DAYS,
     ) -> str:
         """Incrementally update a long-format CSV in place.
 
@@ -315,16 +316,22 @@ class BPStatCLI:
             *series_ids: Series to refresh; defaults to those already in the file.
             dimensions: Add one column per non-time dimension.
             tidy: Keep the file in the tidy shape (use the same shape each run).
+            lookback_days: Days before each series' last stored date that are
+                re-checked for revisions.
 
         Returns:
-            A status line with the number of observations added.
+            A status line with the number of observations added or revised.
         """
         ids = list(series_ids) or None
         with self._client() as client:
-            new_rows = client.update_csv(
-                path, ids, include_dimensions=dimensions, tidy=tidy
+            changed = client.update_csv(
+                path,
+                ids,
+                include_dimensions=dimensions,
+                tidy=tidy,
+                lookback_days=lookback_days,
             )
-        return f"Added {len(new_rows)} observations to {path}"
+        return f"Added or revised {len(changed)} observations in {path}"
 
     def new_observations(
         self,

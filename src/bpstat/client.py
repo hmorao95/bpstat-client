@@ -18,6 +18,7 @@ from urllib.parse import urlencode
 import pandas as pd
 import requests
 from wrapkit.frames import as_polars, empty_tidy, tidy_frame
+from wrapkit.incremental import select_new, upsert
 from wrapkit.io import write_frame
 from wrapkit.log import package_logger
 
@@ -39,6 +40,9 @@ if TYPE_CHECKING:
 DEFAULT_BASE_URL = "https://bpstat.bportugal.pt/data/v1"
 DEFAULT_TIMEOUT = 30.0
 DEFAULT_CACHE_TTL = 86400.0  # 24 hours, matching a daily-refresh cadence.
+# update_csv re-checks this many days before each series' last stored date for
+# revisions: two years, enough for revised monthly and quarterly releases.
+DEFAULT_LOOKBACK_DAYS = 730
 
 # The package logger. As a library it only emits records; its NullHandler keeps
 # them silent until an application (or the CLI, see ``bpstat.__main__``)
@@ -564,9 +568,10 @@ class BPStatClient:
     ) -> pd.DataFrame:
         """Return only the observations newer than what ``existing`` holds.
 
-        This is the file-free building block behind :meth:`update_csv`: give it
-        what you already have and it returns just the missing rows. It is
-        equivalent to :meth:`update_observations` with ``new_only=True``.
+        Give it what you already have and it returns just the missing rows
+        (strictly newer dates; unlike :meth:`update_csv`, it does not look back
+        for revised values). It is equivalent to :meth:`update_observations`
+        with ``new_only=True``.
 
         Args:
             existing: A long DataFrame, a CSV path, or ``None`` for a first run.
@@ -594,13 +599,18 @@ class BPStatClient:
         *,
         include_dimensions: bool = False,
         tidy: bool = False,
+        lookback_days: int = DEFAULT_LOOKBACK_DAYS,
     ) -> pd.DataFrame:
         """Incrementally update a long-format CSV file in place.
 
         On the first run (file missing) the full history is written. Later runs
-        read the file, append only observations newer than what it holds, and
-        write the merged result back. The file is left untouched when nothing is
-        new.
+        read the file and, for each series, compare the fetched observations
+        from ``lookback_days`` before its last stored date onwards with what
+        the file holds, since Banco de Portugal revises recent figures. The
+        rows are upserted on series and date: new dates are appended and
+        revised values overwrite the stored ones; older history is kept as
+        stored. Series not yet in the file are added in full. The file is left
+        untouched when nothing is new or revised.
 
         Args:
             path: The CSV file to create or update.
@@ -609,42 +619,62 @@ class BPStatClient:
             include_dimensions: Keep non-time dimension columns.
             tidy: Keep the file in the tidy shape (see
                 :meth:`get_observations`); use the same shape for a given file.
+            lookback_days: Days before each series' last stored date that are
+                re-checked for revisions (two years by default; ``0`` re-checks
+                only the last stored date).
 
         Returns:
-            The newly added rows (empty when the file was already current).
+            The rows newly added or revised (empty when the file was already
+            current).
+
+        Raises:
+            ValueError: If ``lookback_days`` is negative.
         """
+        if lookback_days < 0:
+            msg = f"lookback_days must be zero or more, got {lookback_days!r}"
+            raise ValueError(msg)
         csv_path = Path(path)
         existing: str | None = str(csv_path) if csv_path.exists() else None
-        # new_only=True fetches once and trims to just the fresh rows.
-        new_rows = self.update_observations(
-            existing,
+        existing_df = _load_existing(existing, tidy=tidy)
+        date_col = _date_column(tidy=tidy)
+        fresh = self._fetch_after(
+            existing_df,
             series_ids,
             include_dimensions=include_dimensions,
             tidy=tidy,
-            new_only=True,
+            lookback_days=lookback_days,
         )
-        if new_rows.empty and existing is not None:
-            # Nothing changed and the file exists: leave it as-is.
+        keys = ["series_id", date_col]
+        # A changed unit label is a revision too (only the tidy shape has one).
+        values = ["value", "unit"] if tidy else ["value"]
+        changed = select_new(fresh, existing_df, keys, values, date_cols=[date_col])
+        if changed.empty and existing is not None:
+            # Nothing new or revised and the file exists: leave it as-is.
             _log.info("%s is already up to date", csv_path)
-            return new_rows
-        # Merge the fresh rows with what's on disk (if any) and rewrite the file.
-        existing_df = _load_existing(existing, tidy=tidy)
-        parts = [frame for frame in (existing_df, new_rows) if not frame.empty]
-        combined = pd.concat(parts, ignore_index=True) if parts else new_rows
-        combined = combined.sort_values(
-            ["series_id", _date_column(tidy=tidy)]
-        ).reset_index(drop=True)
+            return changed
+        if existing_df.empty:
+            combined = changed.sort_values(keys).reset_index(drop=True)
+        else:
+            # The fresh row wins on a key clash. Long series ids are integers
+            # and sort as numbers; tidy ones are strings and sort as text.
+            combined = upsert(
+                existing_df,
+                changed,
+                keys,
+                date_cols=[date_col],
+                numeric_cols=[] if tidy else ["series_id"],
+            )
         combined.to_csv(csv_path, index=False)
         if existing is None:
             _log.info("Created %s with %d rows", csv_path, len(combined))
         else:
             _log.info(
-                "Added %d new observations to %s (%d rows total)",
-                len(new_rows),
+                "Added or revised %d observations in %s (%d rows total)",
+                len(changed),
                 csv_path,
                 len(combined),
             )
-        return new_rows
+        return changed
 
     def update_observations(
         self,
@@ -697,6 +727,59 @@ class BPStatClient:
         """  # ruff: ignore[docstring-extraneous-exception] - SeriesNotFoundError propagates from get_observations
         existing_df = _load_existing(existing, tidy=tidy)
         date_col = _date_column(tidy=tidy)
+        fresh = self._fetch_after(
+            existing_df,
+            series_ids,
+            include_dimensions=include_dimensions,
+            tidy=tidy,
+            lookback_days=None,
+        )
+
+        if new_only:
+            return fresh
+
+        # Only concatenate non-empty frames: joining an empty (all-object)
+        # frame would emit a pandas FutureWarning about all-NA concatenation.
+        parts = [frame for frame in (existing_df, fresh) if not frame.empty]
+        if not parts:
+            return existing_df
+        combined = pd.concat(parts, ignore_index=True)
+        return combined.sort_values(["series_id", date_col]).reset_index(drop=True)
+
+    def _fetch_after(
+        self,
+        existing_df: pd.DataFrame,
+        series_ids: int | Iterable[int] | None,
+        *,
+        include_dimensions: bool,
+        tidy: bool,
+        lookback_days: int | None,
+    ) -> pd.DataFrame:
+        """Fetch the target series, keeping rows past each stored series' cutoff.
+
+        The cutoff is the latest date ``existing_df`` holds for the series.
+        With ``lookback_days=None`` only rows strictly after it are kept;
+        otherwise rows on or after ``lookback_days`` before it are kept, so
+        that revised values can be compared. Series absent from
+        ``existing_df`` are kept in full.
+
+        Args:
+            existing_df: The stored rows, as returned by :func:`_load_existing`.
+            series_ids: Series to refresh; inferred from ``existing_df`` when
+                ``None``.
+            include_dimensions: Forwarded to :meth:`get_observations`.
+            tidy: Work in the tidy shape (the cutoff applies to ``date``).
+            lookback_days: Days re-checked before the cutoff, or ``None`` for a
+                strictly-newer cutoff.
+
+        Returns:
+            The fetched rows past each series' cutoff.
+
+        Raises:
+            ValueError: If no series can be determined (empty ``existing_df``
+                and no ``series_ids``).
+        """
+        date_col = _date_column(tidy=tidy)
 
         # Decide which series to refresh.
         if series_ids is not None:
@@ -707,7 +790,7 @@ class BPStatClient:
             msg = "Provide series_ids when there is no existing data to update."
             raise ValueError(msg)
 
-        # Latest date already stored per series (used as an exclusive cutoff).
+        # Latest date already stored per series (the per-series cutoff).
         last_seen: dict[int, pd.Timestamp] = {}
         if not existing_df.empty:
             maxima = (
@@ -723,31 +806,26 @@ class BPStatClient:
             ids, include_dimensions=include_dimensions, tidy=tidy
         )
 
-        # Drop anything not strictly newer than the per-series cutoff. Series
-        # with no cutoff (never seen before) are kept in full.
+        # Series with no cutoff (never seen before) are kept in full.
         if not fresh.empty and last_seen:
-            # Map each row to its series' cutoff (NaT for never-seen series);
-            # keep rows with no cutoff, or strictly after it (boundary excluded).
+            # Map each row to its series' cutoff (NaT for never-seen series).
             # The tidy shape holds series_id as a string, hence the int cast.
-            cutoff = fresh["series_id"].astype(int).map(last_seen)
-            keep = cutoff.isna() | (fresh[date_col] > cutoff)
+            cutoff = pd.to_datetime(fresh["series_id"].astype(int).map(last_seen))
+            # Without a look-back keep only strictly newer rows (the boundary
+            # is already stored); with one, keep the whole window to compare.
+            after = (
+                fresh[date_col] > cutoff
+                if lookback_days is None
+                else fresh[date_col] >= cutoff - pd.Timedelta(days=lookback_days)
+            )
+            keep = cutoff.isna() | after
             fresh = fresh[keep].reset_index(drop=True)
         _log.debug(
-            "%d new observations across %d series versus the existing data",
+            "%d observations across %d series past the existing data's cutoff",
             len(fresh),
             len(ids),
         )
-
-        if new_only:
-            return fresh
-
-        # Only concatenate non-empty frames: joining an empty (all-object)
-        # frame would emit a pandas FutureWarning about all-NA concatenation.
-        parts = [frame for frame in (existing_df, fresh) if not frame.empty]
-        if not parts:
-            return existing_df
-        combined = pd.concat(parts, ignore_index=True)
-        return combined.sort_values(["series_id", date_col]).reset_index(drop=True)
+        return fresh
 
 
 def _load_existing(
@@ -777,9 +855,13 @@ def _load_existing(
     if existing is None:
         return pd.DataFrame(columns=empty_cols)
 
-    # Accept either an in-memory frame or a CSV path on disk.
+    # Accept either an in-memory frame or a CSV path on disk. "round_trip"
+    # reads back exactly the floats to_csv wrote (pandas' default parser can be
+    # one unit in the last place off, which would look like a revision).
     frame = (
-        pd.read_csv(existing) if isinstance(existing, (str, Path)) else existing.copy()
+        pd.read_csv(existing, float_precision="round_trip")
+        if isinstance(existing, (str, Path))
+        else existing.copy()
     )
 
     if frame.empty:
