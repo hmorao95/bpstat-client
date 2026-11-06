@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import pandas as pd
 import pytest
+import requests
 import responses
 
 from bpstat import __main__ as cli
@@ -198,6 +199,78 @@ def test_cli_lang_flag_is_forwarded(base_url):
     main(["--lang=PT", "domains"])
 
     assert "lang=PT" in str(responses.calls[0].request.url)
+
+
+@responses.activate
+@pytest.mark.parametrize("ids", [["1,2"], ["[1,2]"], ["1", "2"]])
+def test_cli_series_accepts_comma_separated_ids(base_url, series_meta, ids):
+    """``bpstat series 1,2`` (a tuple for Fire) asks for both ids."""
+    responses.get(
+        f"{base_url}/series/",
+        json=[dict(series_meta, id=1), dict(series_meta, id=2)],
+    )
+
+    result = main(["series", *ids])
+
+    assert set(result) == {1, 2}
+    assert "series_ids=1%2C2" in str(responses.calls[0].request.url)
+
+
+@pytest.mark.parametrize(
+    ("argv", "message"),
+    [
+        (["series", "abc"], "series ids must be whole numbers"),
+        (["series", "1.5"], "series ids must be whole numbers"),
+        (
+            ["update-csv", "x.csv", "1", "--lookback-days", "x"],
+            "--lookback-days must be a whole number",
+        ),
+    ],
+)
+def test_cli_invalid_arguments_exit_cleanly(argv, message, capsys, tmp_path):
+    """A malformed id or ``--lookback-days`` prints an error, no traceback."""
+    argv = [str(tmp_path / a) if a.endswith(".csv") else a for a in argv]
+
+    with pytest.raises(SystemExit) as info:
+        main(argv)
+
+    assert info.value.code == 1
+    err = capsys.readouterr().err
+    assert err.startswith("Error: ")
+    assert message in err
+    assert "Traceback" not in err
+
+
+@responses.activate
+def test_cli_network_error_exits_cleanly(base_url, capsys):
+    """An offline run (connection error) prints a one-line error, exit code 1."""
+    responses.get(
+        f"{base_url}/domains/", body=requests.ConnectionError("network is down")
+    )
+
+    with pytest.raises(SystemExit) as info:
+        main(["domains"])
+
+    assert info.value.code == 1
+    err = capsys.readouterr().err
+    assert err.startswith("Error: ")
+    assert "network is down" in err
+
+
+@responses.activate
+def test_cli_unwritable_output_exits_cleanly(
+    base_url, series_meta, jsonstat_payload, tmp_path, capsys
+):
+    """An output path in a missing folder prints a one-line error, exit code 1."""
+    responses.get(f"{base_url}/series/", json=[series_meta])
+    responses.get(f"{base_url}/domains/10/datasets/abc123/", json=jsonstat_payload)
+    output = tmp_path / "missing" / "vat.csv"
+
+    with pytest.raises(SystemExit) as info:
+        main(["to-csv", str(output), "88877"])
+
+    assert info.value.code == 1
+    assert capsys.readouterr().err.startswith("Error: ")
 
 
 def test_cli_unknown_command_errors():
