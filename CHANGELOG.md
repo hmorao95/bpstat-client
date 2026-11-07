@@ -9,9 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- wrapkit is now pinned at v0.2.7 (was v0.2.6). Its one fix, month labels
-  such as `2024-6` in period bounds, is in a part this package does not use,
-  so nothing changes here.
+- wrapkit is now pinned at v0.2.8 (was v0.2.6). Its fixes are in parts this
+  package does not use, so nothing changes here.
 
 ### Fixed
 
