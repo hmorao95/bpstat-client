@@ -44,6 +44,10 @@ DEFAULT_CACHE_TTL = 86400.0  # 24 hours, matching a daily-refresh cadence.
 # revisions: two years, enough for revised monthly and quarterly releases.
 DEFAULT_LOOKBACK_DAYS = 730
 
+# Most series ids the API takes in one ``series_ids`` parameter; a longer list
+# is answered with HTTP 400 ("no more than 100 elements").
+_MAX_IDS_PER_REQUEST = 100
+
 # The package logger. As a library it only emits records; its NullHandler keeps
 # them silent until an application (or the CLI, see ``bpstat.__main__``)
 # attaches a handler, e.g. ``logging.getLogger("bpstat").setLevel("DEBUG")``.
@@ -243,6 +247,9 @@ class BPStatClient:
     def get_series(self, series_ids: int | Iterable[int]) -> list[Series]:
         """Fetch metadata for one or more series.
 
+        More than 100 ids are requested in chunks of 100 (the API rejects
+        longer lists) and the results are combined.
+
         Args:
             series_ids: A single id or an iterable of ids.
 
@@ -251,9 +258,15 @@ class BPStatClient:
             requested order. Unknown ids are silently skipped by the API.
         """
         ids = _normalise_ids(series_ids)
-        # The API takes a single comma-separated `series_ids` query parameter.
-        payload = self._get("/series/", {"series_ids": ",".join(map(str, ids))})
-        return [Series.from_dict(item) for item in payload]
+        results: list[Series] = []
+        # The API takes a single comma-separated `series_ids` query parameter,
+        # of at most _MAX_IDS_PER_REQUEST ids.
+        # (An empty list still makes the one request it always made.)
+        for start in range(0, max(len(ids), 1), _MAX_IDS_PER_REQUEST):
+            chunk = ids[start : start + _MAX_IDS_PER_REQUEST]
+            payload = self._get("/series/", {"series_ids": ",".join(map(str, chunk))})
+            results.extend(Series.from_dict(item) for item in payload)
+        return results
 
     def get_series_one(self, series_id: int) -> Series:
         """Fetch metadata for exactly one series.

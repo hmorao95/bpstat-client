@@ -6,7 +6,9 @@ runs fully offline and deterministically.
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 import requests
@@ -97,6 +99,33 @@ def test_get_observations_happy_path(base_url, series_meta, jsonstat_payload):
         "reference_date",
         "value",
     ]
+
+
+def _requested_ids(url):
+    """Return the ``series_ids`` a request URL asked for."""
+    return parse_qs(urlparse(url).query)["series_ids"][0].split(",")
+
+
+@responses.activate
+def test_get_series_requests_at_most_100_ids_at_a_time(base_url, series_meta):
+    """More than 100 ids go out in chunks of 100 (the API's limit), combined."""
+    ids = list(range(1, 251))
+
+    def reply(request):
+        """Echo one metadata record per requested id, rejecting long lists."""
+        requested = _requested_ids(request.url)
+        if len(requested) > 100:
+            return 400, {}, '{"detail": "no more than 100 elements"}'
+        records = [dict(series_meta, id=int(sid)) for sid in requested]
+        return 200, {}, json.dumps(records)
+
+    responses.add_callback(responses.GET, f"{base_url}/series/", callback=reply)
+
+    series = BPStatClient().get_series(ids)
+
+    assert [s.id for s in series] == ids
+    sizes = [len(_requested_ids(call.request.url)) for call in responses.calls]
+    assert sizes == [100, 100, 50]
 
 
 @responses.activate

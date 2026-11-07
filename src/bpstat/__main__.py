@@ -39,6 +39,7 @@ from __future__ import annotations
 import sys
 from typing import Any
 
+import requests
 from wrapkit.cli import as_text, bind_bool_flags
 from wrapkit.log import LOG_LEVELS, PlainFormatter, configure_logging, package_logger
 
@@ -98,6 +99,55 @@ def _configure_logging(level: str = "WARNING", log_file: str | None = None) -> N
 _as_text = as_text
 
 
+def _ids(series_ids: tuple[Any, ...]) -> list[int]:
+    """Flatten the positional series ids Fire hands over into a list of ints.
+
+    Fire reads ``bpstat series 1,2`` (or ``[1,2]``) as one tuple (list)
+    argument rather than two ids, so nested tuples and lists are unpacked.
+
+    Args:
+        series_ids: The positional ids, each an id or a tuple/list of ids.
+
+    Returns:
+        The ids, in order, as ints.
+
+    Raises:
+        ValueError: If an id is not a whole number.
+    """
+    flat: list[Any] = []
+    for sid in series_ids:
+        if isinstance(sid, (tuple, list)):
+            flat.extend(sid)
+        else:
+            flat.append(sid)
+    ids: list[int] = []
+    for sid in flat:
+        # Digits only: int() would truncate a float, and bool is an int.
+        if isinstance(sid, bool) or not str(sid).strip().isdigit():
+            msg = f"series ids must be whole numbers, got {sid!r}."
+            raise ValueError(msg)
+        ids.append(int(str(sid)))
+    return ids
+
+
+def _lookback_days(value: Any) -> int:
+    """Validate the ``--lookback-days`` flag as a whole number of days.
+
+    Args:
+        value: What Fire parsed (an int, or text it could not read as one).
+
+    Returns:
+        The number of days.
+
+    Raises:
+        ValueError: If ``value`` is not a whole number.
+    """
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    msg = f"--lookback-days must be a whole number of days, got {value!r}."
+    raise ValueError(msg)
+
+
 class BPStatCLI:
     """Query the Banco de Portugal BPstat API from the command line."""
 
@@ -153,7 +203,7 @@ class BPStatCLI:
         with self._client() as client:
             return {
                 s.id: f"{s.label} - {s.description}"
-                for s in client.get_series(list(series_ids))
+                for s in client.get_series(_ids(series_ids))
             }
 
     def observations(
@@ -181,7 +231,7 @@ class BPStatCLI:
         """
         with self._client() as client:
             frame = client.get_observations(
-                list(series_ids),
+                _ids(series_ids),
                 start=_as_text(start),
                 end=_as_text(end),
                 include_dimensions=dimensions,
@@ -218,7 +268,7 @@ class BPStatCLI:
         with self._client() as client:
             rows = client.to_csv(
                 output,
-                list(series_ids),
+                _ids(series_ids),
                 start=_as_text(start),
                 end=_as_text(end),
                 include_dimensions=dimensions,
@@ -255,7 +305,7 @@ class BPStatCLI:
         with self._client() as client:
             rows = client.to_excel(
                 output,
-                list(series_ids),
+                _ids(series_ids),
                 start=_as_text(start),
                 end=_as_text(end),
                 include_dimensions=dimensions,
@@ -292,7 +342,7 @@ class BPStatCLI:
         with self._client() as client:
             path = client.to_parquet(
                 output,
-                list(series_ids),
+                _ids(series_ids),
                 start=_as_text(start),
                 end=_as_text(end),
                 include_dimensions=dimensions,
@@ -322,14 +372,15 @@ class BPStatCLI:
         Returns:
             A status line with the number of observations added or revised.
         """
-        ids = list(series_ids) or None
+        ids = _ids(series_ids) or None
+        days = _lookback_days(lookback_days)
         with self._client() as client:
             changed = client.update_csv(
                 path,
                 ids,
                 include_dimensions=dimensions,
                 tidy=tidy,
-                lookback_days=lookback_days,
+                lookback_days=days,
             )
         return f"Added or revised {len(changed)} observations in {path}"
 
@@ -351,7 +402,7 @@ class BPStatCLI:
         Returns:
             The missing observations rendered as CSV text.
         """
-        ids = list(series_ids) or None
+        ids = _ids(series_ids) or None
         with self._client() as client:
             new_rows = client.new_observations(
                 existing, ids, include_dimensions=dimensions, tidy=tidy
@@ -371,7 +422,8 @@ def main(argv: list[str] | None = None) -> Any:
 
     Raises:
         SystemExit: With code 1 after printing a concise message for an expected
-            error (API failure, unknown series, invalid arguments).
+            error (API failure, network failure, unknown series, invalid
+            arguments, an output path that cannot be written).
     """
     # Not wrapkit's run(): that returns None, and callers (and the tests) use
     # the subcommand's return value.
@@ -382,7 +434,7 @@ def main(argv: list[str] | None = None) -> Any:
         return fire.Fire(
             BPStatCLI, command=bind_bool_flags(args, _BOOL_FLAGS), name="bpstat"
         )
-    except (BPStatError, ValueError) as exc:
+    except (BPStatError, ValueError, requests.RequestException, OSError) as exc:
         # The traceback still goes to the log (shown with --log-level DEBUG and
         # always written to --log-file).
         _log.debug("Command failed", exc_info=True)

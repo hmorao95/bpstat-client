@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Asking for more than 100 series at once failed: the ids went out in one
+  request, which the API answers with HTTP 400 ("no more than 100
+  elements"). This broke `get_series`, `get_observations`, the `to_*`
+  writers and `update_csv` on a file holding more than 100 series. The
+  metadata is now requested in chunks of 100 and combined, in the
+  requested order.
+- The CLI printed a traceback instead of a one-line `Error: ...` for
+  several ordinary mistakes. `bpstat series 1,2` (which Fire reads as one
+  tuple) now asks for both ids, and a list such as `[1,2]` works too; an id
+  that is not a whole number and a `--lookback-days` that is not a whole
+  number of days are reported as errors; a network failure (for example
+  running offline) and an output path that cannot be written now exit
+  with code 1 and a short message.
+
 ## [0.5.0] - 2026-11-04
 
 ### Fixed
