@@ -77,6 +77,19 @@ def test_end_filter_partial_date_covers_whole_period(
 
 
 @responses.activate
+def test_compact_month_bounds(base_url, series_meta, jsonstat_payload):
+    """A compact ``YYYYMM`` bound is read as that month."""
+    _mock_one_series(base_url, series_meta, jsonstat_payload)
+
+    client = BPStatClient()
+    from_feb = client.get_observations(88877, start="202002")
+    to_jan = client.get_observations(88877, end="202001")
+
+    assert from_feb["reference_date"].tolist() == [pd.Timestamp("2020-02-01")]
+    assert to_jan["reference_date"].tolist() == [pd.Timestamp("2020-01-01")]
+
+
+@responses.activate
 def test_wide_pivot(base_url, series_meta, series_meta_2, jsonstat_payload):
     """`wide=True` gives one column per series id, indexed by date."""
     responses.get(f"{base_url}/series/", json=[series_meta, series_meta_2])
@@ -220,6 +233,42 @@ def test_update_csv_full_precision_value_is_not_a_revision(
 
     assert client.update_csv(path).empty
     assert path.read_bytes() == before
+
+
+@responses.activate
+def test_update_csv_zero_byte_file_is_a_first_run(
+    base_url, series_meta, jsonstat_payload, tmp_path
+):
+    """An empty (zero-byte) file counts as no stored data, not a parse error."""
+    _mock_one_series(base_url, series_meta, jsonstat_payload)
+    path = tmp_path / "tax.csv"
+    path.touch()
+
+    added = BPStatClient().update_csv(path, [88877])
+
+    assert len(added) == 2
+    assert len(pd.read_csv(path)) == 2
+
+
+@responses.activate
+def test_update_csv_keeps_na_text(base_url, series_meta, jsonstat_payload, tmp_path):
+    """A stored label "NA" is kept as text, not read back as missing."""
+    responses.get(f"{base_url}/series/", json=[series_meta])
+    route = f"{base_url}/domains/10/datasets/abc123/"
+    responses.get(route, json=jsonstat_payload)
+    responses.get(route, json=_revised(jsonstat_payload, [100.0, 200.0, 300.0]))
+    path = tmp_path / "tax.csv"
+    client = BPStatClient()
+    client.update_csv(path, [88877])
+    stored = pd.read_csv(path)
+    stored["series_label"] = "NA"
+    stored.to_csv(path, index=False)
+
+    client.update_csv(path)
+
+    # The two stored rows are rewritten as read; the new March row comes after.
+    labels = pd.read_csv(path, keep_default_na=False)["series_label"].tolist()
+    assert labels[:2] == ["NA", "NA"]
 
 
 def test_update_csv_rejects_negative_lookback(tmp_path):
