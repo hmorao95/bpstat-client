@@ -9,6 +9,9 @@ on:
 jobs:
   quality:
     runs-on: ubuntu-latest
+    env:
+      # .python-version pins 3.12 for local clones; this keeps every uv command on 3.10.
+      UV_PYTHON: "3.10"
     steps:
       - uses: actions/checkout@v7
 
@@ -51,6 +54,9 @@ jobs:
     # The quality job runs on 3.10; also run the tests on the newer supported
     # Pythons.
     runs-on: ubuntu-latest
+    env:
+      # Overrides .python-version (3.12) for every uv command in the job.
+      UV_PYTHON: ${{ matrix.python-version }}
     strategy:
       fail-fast: false
       matrix:

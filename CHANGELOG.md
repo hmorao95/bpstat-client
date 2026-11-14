@@ -22,6 +22,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   number of days are reported as errors; a network failure (for example
   running offline) and an output path that cannot be written now exit
   with code 1 and a short message.
+- On Windows, a clone whose path has non-ASCII characters (such as
+  `C:\Users\João\...`) left `bpstat` unimportable when `uv sync` built the
+  environment on Python 3.10 or 3.11, which read the editable install's `.pth`
+  file in the ANSI code page. The development environment now defaults to
+  Python 3.12 (`.python-version`), which reads it as UTF-8. CI still runs the
+  checks on 3.10 and the tests on 3.10 to 3.12. The README gives workarounds
+  for 3.10 and 3.11.
 
 ## [0.5.0] - 2026-11-04
 
