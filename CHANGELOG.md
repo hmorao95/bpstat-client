@@ -9,8 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- wrapkit is now pinned at v0.2.8 (was v0.2.6). Its fixes are in parts this
-  package does not use, so nothing changes here.
+- wrapkit is now pinned at v0.2.9 (was v0.2.6). Its fixes are in parts this
+  package does not use, so nothing changes here. v0.2.9's security fixes
+  cover `RedactFilter`, the error line of wrapkit's `cli.run` and
+  `DiskCache`; bpstat needs no key, has its own CLI runner and cache, and
+  uses none of the three.
 
 ### Fixed
 
