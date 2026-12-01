@@ -15,6 +15,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ahead of the clock as expired; bpstat has its own cache and does not use
   `DiskCache`, so nothing changes here.
 
+### Fixed
+
+- `update_csv` and `update_observations` read a stored CSV with pandas'
+  default missing-value markers, so a label or dimension code such as
+  `NA`, `N/A` or `null` came back as missing (and was written back
+  empty). Only an empty field now counts as missing.
+- An empty (zero-byte) CSV passed to `update_csv` or
+  `update_observations` raised `EmptyDataError`; it now counts as no
+  stored data, like a missing file.
+- A compact month bound such as `start="202402"` (or `--start 202402`)
+  raised `DateParseError`; it is now read as February 2024.
+
 ## [0.5.1] - 2026-11-18
 
 ### Changed

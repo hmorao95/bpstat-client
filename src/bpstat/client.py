@@ -364,7 +364,8 @@ class BPStatClient:
             series_ids: A single id or an iterable of ids.
             start: Keep only observations on or after this date (any value
                 :func:`pandas.to_datetime` accepts, e.g. ``"2000"`` or
-                ``"2000-01"``). ``None`` means no lower bound.
+                ``"2000-01"``, or a compact ``"200001"`` month). ``None``
+                means no lower bound.
             end: Keep only observations on or before this date. ``None`` means
                 no upper bound.
             include_dimensions: Forwarded to
@@ -854,7 +855,7 @@ def _load_existing(
     Returns:
         A DataFrame whose date column (if present and non-empty) is parsed to
         ``datetime64``. An empty, correctly-typed frame is returned for
-        ``None``.
+        ``None`` and for an empty (zero-byte) CSV file.
 
     Raises:
         ValueError: If required columns are missing from a non-empty input.
@@ -875,7 +876,14 @@ def _load_existing(
         # pd.to_numeric before pandas 3.1) can be one unit in the last place
         # off, which would look like a revision; float_precision="round_trip"
         # is deprecated in pandas 3.1. Other columns keep their parsed dtypes.
-        frame = pd.read_csv(existing, dtype={"value": str})
+        # A zero-byte file holds no rows yet, like a missing one.
+        if Path(existing).stat().st_size == 0:
+            return pd.DataFrame(columns=empty_cols)
+        # Only an empty field is missing: a label or dimension code such as
+        # "NA" or "null" stays text instead of turning into NaN.
+        frame = pd.read_csv(
+            existing, dtype={"value": str}, keep_default_na=False, na_values=[""]
+        )
         if "value" in frame.columns:
             frame["value"] = frame["value"].astype("float64")
     else:
@@ -927,13 +935,30 @@ def _filter_dates(
         # which is already the inclusive lower bound we want.
         # str(): a bare int such as 2025 would otherwise be read as nanoseconds
         # since the epoch, keeping every row.
-        mask &= dates >= pd.Timestamp(str(start))
+        mask &= dates >= pd.Timestamp(_iso_month(str(start)))
     if end is not None:
         # A partial `end` must expand to the *end* of its period; otherwise
         # "2025" would mean 2025-01-01 and exclude period-end-dated rows (BPstat
         # observations are stamped at month/quarter/year end).
-        mask &= dates <= _period_end(str(end))
+        mask &= dates <= _period_end(_iso_month(str(end)))
     return frame[mask].reset_index(drop=True)
+
+
+def _iso_month(value: str) -> str:
+    """Rewrite a compact ``YYYYMM`` month as ``YYYY-MM``.
+
+    pandas cannot parse ``"202402"`` (it is not read as February 2024), but it
+    reads ``"2024-02"``. Other values are returned unchanged.
+
+    Args:
+        value: A date bound as given by the caller.
+
+    Returns:
+        ``value``, with a six-digit ``YYYYMM`` month rewritten as ``YYYY-MM``.
+    """
+    if len(value) == len("YYYYMM") and value.isascii() and value.isdigit():
+        return f"{value[:4]}-{value[4:]}"
+    return value
 
 
 def _period_end(value: str) -> pd.Timestamp:
