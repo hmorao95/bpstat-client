@@ -15,7 +15,6 @@ from bpstat.__main__ import main
 from bpstat.client import RATE_LIMIT
 
 if TYPE_CHECKING:
-    from pathlib import Path
     from typing import Any
 
 
@@ -119,19 +118,6 @@ def test_retry_after_is_honoured(base_url, sleeps):
     assert BPStatClient().get_domains() == []
     assert 45.0 in sleeps
     assert len(responses.calls) == 2
-
-
-@responses.activate
-def test_cache_hits_do_not_wait(base_url, tmp_path: Path, sleeps):
-    """A response served from the disk cache neither requests nor waits."""
-    responses.get(f"{base_url}/domains/", json=[])
-    client = BPStatClient(cache_dir=tmp_path)
-
-    client.get_domains()
-    client.get_domains()
-
-    assert len(responses.calls) == 1
-    assert sleeps == []
 
 
 def test_cli_rejects_a_faster_rate(capsys):

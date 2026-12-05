@@ -10,8 +10,8 @@ the Banco de Portugal [BPstat](https://bpstat.bportugal.pt/) statistics API
 (`https://bpstat.bportugal.pt/data/v1`). It browses domains and datasets,
 resolves series metadata, downloads observations and parses the JSON-stat 2.0
 cubes the API returns into tidy pandas DataFrames, with date filtering, a wide
-pivot, CSV/Excel export, incremental updates, an optional on-disk cache and a
-python-fire CLI.
+pivot, CSV/Excel export, incremental updates and a
+python-fire CLI. There is no response cache.
 
 Layout:
 
@@ -34,8 +34,7 @@ plain log-file formatter, the CLI's text and boolean-flag helpers, the tidy
 shape's column order/dtypes/sort, polars conversion and CSV/Parquet writing. Fix
 shared bugs there, release a tag, then bump the pin here. These stay here:
 `main()` calls Fire itself (wrapkit's `run()` returns `None`, and callers and
-tests use the subcommand's return value); the disk cache (keyed on URL plus
-query, logs the file name, a TTL <= 0 never hits); the inclusive end-of-period
+tests use the subcommand's return value); the inclusive end-of-period
 date filter and the period-start rule; Excel export (pandas' default sheet
 name); and the incremental helpers (per-series strictly-newer cutoff).
 
@@ -107,9 +106,11 @@ wrong for a case, add a narrowly-scoped ignore with a comment explaining why.
 - **Exceptions**: assign the message to a `msg` variable, then `raise` (ruff
   `EM`). Package errors derive from `BPStatError`.
 - **HTTP**: every request goes through the single `BPStatClient._get` choke
-  point, which adds `lang`, serves and writes the cache, and turns non-success
+  point, which adds `lang` and turns non-success
   responses into `BPStatHTTPError`. Tests stub HTTP with `responses`; never hit
   the network in tests.
+- **No caching**: the client never stores API answers on disk (provider terms
+  restrict storing their content); do not add a response cache back.
 - **Secrets**: none are needed today. If credentials are ever required, read them
   from environment variables; never commit, log or cache them.
 - **Line length**: formatter targets 88; `E501` allows up to 150.

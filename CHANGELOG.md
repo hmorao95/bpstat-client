@@ -35,6 +35,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   name Banco de Portugal as the source, flag any change; read 2026-12-05) are
   stated.
 
+### Removed
+
+- **Breaking:** the optional on-disk response cache is gone. Provider terms
+  restrict storing their content, so the wrapper no longer keeps API answers
+  on disk. Removed: the `cache_dir` and `cache_ttl` arguments of
+  `BPStatClient`, the `DEFAULT_CACHE_TTL` constant (`bpstat.client`) and the
+  CLI's `--cache-dir` flag. Passing `cache_dir` now raises `TypeError`. Every
+  call goes to the API; with a cache directory set, a repeat request used to
+  be served from disk and is now sent again. The one-request-per-second limit
+  (`RATE_LIMIT`, enforced by the shared throttle) still applies to every
+  request. Cache folders you created with `cache_dir` (for example
+  `.bpstat-cache`) are no longer read and can be deleted by hand.
+
 ## [0.5.2] - 2026-12-01
 
 ### Changed

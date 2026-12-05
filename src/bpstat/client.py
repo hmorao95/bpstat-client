@@ -7,8 +7,6 @@ under ``https://bpstat.bportugal.pt/data/v1`` and returns typed models or tidy
 
 from __future__ import annotations
 
-import hashlib
-import json
 import time
 import unicodedata
 from pathlib import Path
@@ -40,7 +38,6 @@ if TYPE_CHECKING:
 
 DEFAULT_BASE_URL = "https://bpstat.bportugal.pt/data/v1"
 DEFAULT_TIMEOUT = 30.0
-DEFAULT_CACHE_TTL = 86400.0  # 24 hours, matching a daily-refresh cadence.
 # update_csv re-checks this many days before each series' last stored date for
 # revisions: two years, enough for revised monthly and quarterly releases.
 DEFAULT_LOOKBACK_DAYS = 730
@@ -90,15 +87,13 @@ class BPStatClient:
             frame = client.get_observations([88877, 88878])
     """
 
-    def __init__(  # ruff: ignore[too-many-arguments] - keyword-only options
+    def __init__(
         self,
         *,
         base_url: str = DEFAULT_BASE_URL,
         lang: str = "EN",
         timeout: float = DEFAULT_TIMEOUT,
         session: requests.Session | None = None,
-        cache_dir: str | Path | None = None,
-        cache_ttl: float = DEFAULT_CACHE_TTL,
         requests_per_second: float | None = None,
     ) -> None:
         """Configure the client.
@@ -109,11 +104,6 @@ class BPStatClient:
             timeout: Per-request timeout in seconds.
             session: An existing :class:`requests.Session` to reuse. When
                 omitted, the client creates and owns one.
-            cache_dir: Directory for an on-disk response cache. When set, GET
-                responses are stored there and reused until ``cache_ttl``
-                elapses; ``None`` (default) or ``""`` disables caching.
-            cache_ttl: Cache lifetime in seconds (default 24 h). Ignored unless
-                ``cache_dir`` is set.
             requests_per_second: Request rate. ``None`` (default) or ``0``
                 means :data:`RATE_LIMIT`, one request per second; a slower rate
                 is allowed. Every client of the same host shares one budget.
@@ -130,15 +120,8 @@ class BPStatClient:
         # otherwise create one we own and are responsible for closing.
         self._session = session or requests.Session()
         self._owns_session = session is None
-        # Opt-in on-disk cache; create the directory eagerly so writes succeed.
-        # Any falsy value (None or "") means off: Path("") would be the current
-        # directory, so "" must not silently cache there.
-        self._cache_dir = Path(cache_dir) if cache_dir else None
-        self._cache_ttl = cache_ttl
-        if self._cache_dir is not None:
-            self._cache_dir.mkdir(parents=True, exist_ok=True)
         # One throttle per host, shared by every client in the process, gates
-        # every network request (retries included); cache hits do not wait.
+        # every network request (retries included).
         self._throttle = Throttle(
             requests_per_second,
             _log,
@@ -179,12 +162,6 @@ class BPStatClient:
         # `lang` is sent on every request; caller params can override/extend it.
         query = {"lang": self.lang, **(params or {})}
 
-        # Serve a fresh cached copy before touching the network, if enabled.
-        cache_file = self._cache_path(url, query)
-        cached = self._read_cache(cache_file)
-        if cached is not None:
-            return cached
-
         _log.debug("GET %s %s", path, urlencode(query))
         started = time.monotonic()
         response = get_with_retries(
@@ -209,59 +186,8 @@ class BPStatClient:
             raise BPStatHTTPError(
                 response.status_code, response.url, response.text[:200]
             )
-        data = response.json()
-        self._write_cache(cache_file, data)
-        return data
-
-    def _cache_path(self, url: str, query: dict[str, Any]) -> Path | None:
-        """Return the cache file for a request, or ``None`` when disabled.
-
-        Args:
-            url: The absolute request URL.
-            query: The query parameters that will be sent.
-
-        Returns:
-            The path the response would be cached at, or ``None`` if caching is
-            off.
-        """
-        if self._cache_dir is None:
-            return None
-        # Hash the full URL + sorted query so the key is stable and filesystem-safe.
-        key = f"{url}?{urlencode(sorted(query.items()))}"
-        digest = hashlib.sha256(key.encode("utf-8")).hexdigest()
-        return self._cache_dir / f"{digest}.json"
-
-    def _read_cache(self, cache_file: Path | None) -> Any:
-        """Return cached JSON when present and still fresh, else ``None``.
-
-        Args:
-            cache_file: The candidate cache path (or ``None`` when disabled).
-
-        Returns:
-            The decoded payload on a fresh hit, otherwise ``None``.
-        """
-        # A non-positive TTL means "never serve from cache"; treat it as a miss
-        # directly rather than relying on `age >= ttl`, which is fragile when
-        # the file mtime and ``time.time()`` differ by less than one tick.
-        if cache_file is None or self._cache_ttl <= 0 or not cache_file.exists():
-            return None
-        age = time.time() - cache_file.stat().st_mtime
-        if age >= self._cache_ttl:
-            _log.debug("Cache expired: %s (age %.0fs)", cache_file.name, age)
-            return None
-        _log.debug("Cache hit: %s (age %.0fs)", cache_file.name, age)
-        return json.loads(cache_file.read_text(encoding="utf-8"))
-
-    @staticmethod
-    def _write_cache(cache_file: Path | None, data: Any) -> None:
-        """Persist a response to the cache when caching is enabled.
-
-        Args:
-            cache_file: Where to write (or ``None`` to skip).
-            data: The JSON-serialisable payload to store.
-        """
-        if cache_file is not None:
-            cache_file.write_text(json.dumps(data), encoding="utf-8")
+        # Every call goes to the API; no answer is stored on disk.
+        return response.json()
 
     # -- discovery ---------------------------------------------------------
 

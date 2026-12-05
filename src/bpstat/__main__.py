@@ -2,8 +2,8 @@
 
 `Fire <https://github.com/google/python-fire>`_ turns the :class:`BPStatCLI`
 class into a CLI: each public method becomes a subcommand and its parameters
-become flags. ``--lang``, ``--cache-dir``, ``--log-level`` and ``--log-file``
-are constructor flags shared by every subcommand.
+become flags. ``--lang``, ``--log-level``, ``--log-file`` and
+``--requests-per-second`` are constructor flags shared by every subcommand.
 
 Examples:
     List domains::
@@ -154,7 +154,6 @@ class BPStatCLI:
     def __init__(
         self,
         lang: str = "EN",
-        cache_dir: str | None = None,
         log_level: str = "WARNING",
         log_file: str | None = None,
         requests_per_second: float | None = None,
@@ -163,7 +162,6 @@ class BPStatCLI:
 
         Args:
             lang: Label language for all requests (``"EN"`` or ``"PT"``).
-            cache_dir: Optional directory for an on-disk response cache.
             log_level: Console log threshold: ``DEBUG``, ``INFO``, ``WARNING``
                 (default, quiet) or ``ERROR``. Log lines go to stderr, so command
                 output on stdout stays clean.
@@ -174,19 +172,17 @@ class BPStatCLI:
         _configure_logging(log_level, str(log_file) if log_file else None)
         # Stored privately so Fire does not expose them as their own subcommands.
         self._lang = lang
-        self._cache_dir = cache_dir
         self._requests_per_second = requests_per_second
 
     def _client(self) -> BPStatClient:
         """Build a client configured with the shared options.
 
         Returns:
-            A new :class:`BPStatClient` using the CLI's ``--lang``,
-            ``--cache-dir`` and ``--requests-per-second`` values.
+            A new :class:`BPStatClient` using the CLI's ``--lang``
+            and ``--requests-per-second`` values.
         """
         return BPStatClient(
             lang=self._lang,
-            cache_dir=self._cache_dir,
             requests_per_second=self._requests_per_second,
         )
 

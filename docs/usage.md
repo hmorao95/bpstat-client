@@ -138,18 +138,6 @@ is fetched over the wire and trimmed client-side; the saving is in the rows
 returned/appended, not in bandwidth.
 ```
 
-## Caching
-
-The on-disk response cache is off by default. Pass `cache_dir` to turn it on;
-repeat calls within `cache_ttl` seconds (24 hours by default) skip the network.
-`None` (the default) or `""` keeps it off.
-
-```python
-BPStatClient()  # no disk cache
-BPStatClient(cache_dir=".bpstat-cache")  # cache in that directory (created if missing)
-BPStatClient(cache_dir=".bpstat-cache", cache_ttl=3600)  # one-hour lifetime
-```
-
 ## Request limits
 
 BPstat publishes no request limit. Its
@@ -159,9 +147,10 @@ firewall sits in front of the API. This client therefore sends at most **one
 request per second** (`bpstat.client.RATE_LIMIT`).
 
 Every request waits its turn: series-id chunks, each series of a multi-series
-fetch, and retries. Cache hits do not wait. All clients in one Python process
-share the same one-request-per-second budget; separate processes are not
-coordinated, and the server may count them together by IP address.
+fetch, and retries. Nothing is cached, so every call goes to the API. All
+clients in one Python process share the same one-request-per-second budget;
+separate processes are not coordinated, and the server may count them together
+by IP address.
 
 Failed requests (HTTP 429 and 5xx, dropped connections) are retried up to four
 times with a growing pause. A numeric `Retry-After` from the server is waited
@@ -192,8 +181,8 @@ non-success HTTP response raises {py:class}`~bpstat.BPStatHTTPError` (with
 ## Logging
 
 The library logs to the `bpstat` logger and stays silent until you attach a
-handler. Each request (path, query, HTTP status and elapsed time), cache hits
-and expiries, and each series fetched go out at `DEBUG`; one summary line per
+handler. Each request (path, query, HTTP status and elapsed time) and
+each series fetched go out at `DEBUG`; one summary line per
 fetch, file export or incremental update goes out at `INFO`. The API needs no
 key, so there is nothing secret in the logs.
 
@@ -229,9 +218,8 @@ bpstat to-parquet vat.parquet 88877 --tidy
 bpstat update-csv tax.csv 88877 88878
 bpstat new-observations tax.csv
 
-# Portuguese labels / on-disk cache: constructor flags go before the subcommand
+# Portuguese labels: constructor flags go before the subcommand
 bpstat --lang PT domains
-bpstat --cache-dir .bpstat-cache observations 88877
 ```
 
 Two logging flags work with any subcommand (before or after it):

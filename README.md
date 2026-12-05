@@ -27,7 +27,6 @@ that is awkward to consume directly. This wrapper handles that for you:
   cleanly and values are never mis-attributed between series.
 - Exports to CSV or Excel in one call, and updates a stored file incrementally:
   pull only new observations, plus recent ones that have been revised.
-- Optional on-disk response cache, so repeat calls skip the network.
 - Exposes typed models (`Domain`, `Dataset`, `Series`) and a fully typed
   client (strict `mypy` and `ty`, PEP 561 `py.typed`).
 - Bilingual labels (`EN`/`PT`).
@@ -88,8 +87,7 @@ the standard table type for data work in Python.
 from bpstat import BPStatClient
 
 # Use as a context manager so the HTTP session is closed for you.
-# cache_dir is optional: repeat calls within cache_ttl (24 h) skip the network.
-with BPStatClient(lang="EN", cache_dir=".bpstat-cache") as client:
+with BPStatClient(lang="EN") as client:
     # Browse the catalogue: 77 domains, each grouping many series.
     client.get_domains()
 
@@ -128,8 +126,8 @@ What the options mean:
 - `include_dimensions=False` (the default) keeps only `reference_date` and
   `value`. `include_dimensions=True` adds one column per non-time dimension.
   It cannot be combined with `wide=True`.
-- `cache_dir` turns on an on-disk response cache (off by default); `cache_ttl`
-  sets its lifetime in seconds.
+- Nothing is cached: every call goes to the API, and nothing is written to
+  disk unless you export it.
 
 ## Request limits
 
@@ -140,7 +138,7 @@ firewall sits in front of the API. This client therefore sends at most **one
 request per second** (`bpstat.client.RATE_LIMIT`).
 
 Every request waits its turn: series-id chunks, each series of a multi-series
-fetch, and retries. Cache hits do not wait. All clients in one Python process
+fetch, and retries. All clients in one Python process
 share the same one-request-per-second budget; separate processes are not
 coordinated, and the server may count them together by IP address.
 
@@ -210,9 +208,8 @@ bpstat observations 88877 --tidy
 bpstat update-csv tax.csv 88877 88878
 bpstat new-observations tax.csv
 
-# Portuguese labels / on-disk cache: constructor flags go before the subcommand
+# Portuguese labels: constructor flags go before the subcommand
 bpstat --lang PT domains
-bpstat --cache-dir .bpstat-cache observations 88877
 
 # Progress on stderr, plus a full debug log (see Logging below)
 bpstat to-csv vat.csv 88877 --log-level info --log-file bpstat.log
@@ -342,8 +339,8 @@ numeric ids of the series you want.
 ## Logging
 
 The library logs to the `bpstat` logger and stays silent until you attach a
-handler. Each request (path, query, HTTP status and elapsed time), cache hits and
-expiries, and each series fetched go out at `DEBUG`; one summary line per fetch,
+handler. Each request (path, query, HTTP status and elapsed time) and
+each series fetched go out at `DEBUG`; one summary line per fetch,
 file export or incremental update goes out at `INFO`. The API needs no key, so
 there is nothing secret in the logs.
 
