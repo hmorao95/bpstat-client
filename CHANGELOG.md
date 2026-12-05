@@ -30,6 +30,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [v0.3.1](https://github.com/hmorao95/wrapkit/releases/tag/v0.3.1) (was
   v0.2.10), for its `RateLimit`, shared `Throttle` and `get_with_retries`
   (which waits out a server's `Retry-After` in full).
+- README: the "License" section is now "Data and terms". The MIT License
+  covers the code only; BPstat's conditions (use is free; reproduce accurately,
+  name Banco de Portugal as the source, flag any change; read 2026-12-05) are
+  stated.
 
 ## [0.5.2] - 2026-12-01
 

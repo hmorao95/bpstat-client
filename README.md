@@ -427,9 +427,17 @@ If you use this package, please cite it (see [CITATION.cff](CITATION.cff)):
 
 Please also credit the underlying data source, BPstat (Banco de Portugal).
 
-## License
+## Data and terms
 
-MIT. The statistics are published by Banco de Portugal through
-[BPstat](https://bpstat.bportugal.pt/); consult the portal for its terms of use
-and attribution requirements. This project is not affiliated with or endorsed by
-Banco de Portugal.
+The MIT License covers this code only, not the data. The data come from Banco
+de Portugal through BPstat (<https://bpstat.bportugal.pt>). BPstat's legal
+notice (<https://bpstat.bportugal.pt/avisos-legais>, copyright section, read
+5 December 2026) states that use of information obtained directly from BPstat
+is free, subject to two conditions:
+
+- distribute or reproduce it accurately and name Banco de Portugal as the
+  source;
+- if you modify it, say so explicitly.
+
+For example: "Source: Banco de Portugal, BPstat". This repository ships no data.
+Not affiliated with or endorsed by Banco de Portugal.
