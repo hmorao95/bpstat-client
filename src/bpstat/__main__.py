@@ -157,6 +157,7 @@ class BPStatCLI:
         cache_dir: str | None = None,
         log_level: str = "WARNING",
         log_file: str | None = None,
+        requests_per_second: float | None = None,
     ) -> None:
         """Capture options shared by every subcommand and set up logging.
 
@@ -167,20 +168,27 @@ class BPStatCLI:
                 (default, quiet) or ``ERROR``. Log lines go to stderr, so command
                 output on stdout stays clean.
             log_file: Append a full DEBUG log with timestamps to this file.
+            requests_per_second: Request rate; default one per second, the
+                most allowed. A slower rate is fine; a faster one is an error.
         """
         _configure_logging(log_level, str(log_file) if log_file else None)
         # Stored privately so Fire does not expose them as their own subcommands.
         self._lang = lang
         self._cache_dir = cache_dir
+        self._requests_per_second = requests_per_second
 
     def _client(self) -> BPStatClient:
         """Build a client configured with the shared options.
 
         Returns:
-            A new :class:`BPStatClient` using the CLI's ``--lang`` and
-            ``--cache-dir`` values.
+            A new :class:`BPStatClient` using the CLI's ``--lang``,
+            ``--cache-dir`` and ``--requests-per-second`` values.
         """
-        return BPStatClient(lang=self._lang, cache_dir=self._cache_dir)
+        return BPStatClient(
+            lang=self._lang,
+            cache_dir=self._cache_dir,
+            requests_per_second=self._requests_per_second,
+        )
 
     def domains(self) -> dict[int, str]:
         """List statistical domains as ``{id: label}``.

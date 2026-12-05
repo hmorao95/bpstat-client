@@ -131,6 +131,38 @@ What the options mean:
 - `cache_dir` turns on an on-disk response cache (off by default); `cache_ttl`
   sets its lifetime in seconds.
 
+## Request limits
+
+BPstat publishes no request limit. Its
+[API guide](https://bpstat.bportugal.pt/api/media/files/scripts/menu/api.html)
+(read 5 December 2026) only asks users to avoid unnecessary requests, and a
+firewall sits in front of the API. This client therefore sends at most **one
+request per second** (`bpstat.client.RATE_LIMIT`).
+
+Every request waits its turn: series-id chunks, each series of a multi-series
+fetch, and retries. Cache hits do not wait. All clients in one Python process
+share the same one-request-per-second budget; separate processes are not
+coordinated, and the server may count them together by IP address.
+
+Failed requests (HTTP 429 and 5xx, dropped connections) are retried up to four
+times with a growing pause. A numeric `Retry-After` from the server is waited
+out in full, up to two minutes; a longer one ends the retries.
+
+To go slower, pass a lower rate; asking for more than one per second raises
+`wrapkit.http.RateLimitError` (a `ValueError`), and `None` or `0` means the
+default, not "no limit":
+
+```python
+BPStatClient(requests_per_second=0.5)  # one request every 2 s
+BPStatClient(requests_per_second=2)  # RateLimitError
+```
+
+```bash
+bpstat --requests-per-second 0.5 observations 88877
+```
+
+The limit has no daily quota, so `QuotaExhausted` is never raised.
+
 ## Command line
 
 The CLI is generated from the library with

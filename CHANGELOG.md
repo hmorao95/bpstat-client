@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Requests now keep to BPstat's request limit. BPstat publishes no number
+  (its API guide asks to avoid unnecessary requests), so the client sends at
+  most one request per second, stated once as `bpstat.client.RATE_LIMIT`. A
+  shared throttle gates every request, retries included, across all clients
+  in the process; cache hits do not wait.
+- `BPStatClient(requests_per_second=...)` and the CLI's
+  `--requests-per-second` flag slow requests down. `None` or `0` (the default)
+  means one per second; a faster rate raises `wrapkit.http.RateLimitError`.
+- Transient failures (HTTP 429 and 5xx, dropped connections) are retried up
+  to four times, honouring a numeric `Retry-After` in full up to two minutes.
+  The CLI logs each retry as a WARNING before the final error line.
+
+### Changed
+
+- Behaviour change: the client used to send requests back to back with no
+  throttle and no retries. Multi-series fetches and long series-id lists now
+  take about one second per request.
+- wrapkit is now pinned at
+  [v0.3.0](https://github.com/hmorao95/wrapkit/releases/tag/v0.3.0) (was
+  v0.2.10), for its `RateLimit`, shared `Throttle` and `get_with_retries`
+  (which waits out a server's `Retry-After` in full).
+
 ## [0.5.2] - 2026-12-01
 
 ### Changed
