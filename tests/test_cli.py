@@ -252,9 +252,11 @@ def test_cli_network_error_exits_cleanly(base_url, capsys):
         main(["domains"])
 
     assert info.value.code == 1
+    # Connection errors are retried (a WARNING each) before the error line.
     err = capsys.readouterr().err
-    assert err.startswith("Error: ")
+    assert err.splitlines()[-1].startswith("Error: ")
     assert "network is down" in err
+    assert len(responses.calls) == 5
 
 
 @responses.activate
@@ -288,4 +290,5 @@ def test_cli_api_error_exits_cleanly(base_url, capsys):
         main(["domains"])
 
     assert info.value.code == 1
-    assert capsys.readouterr().err.startswith("Error: ")
+    # A 500 is retried (a WARNING each) before the error line.
+    assert capsys.readouterr().err.splitlines()[-1].startswith("Error: ")

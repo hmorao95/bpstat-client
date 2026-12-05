@@ -13,11 +13,12 @@ import time
 import unicodedata
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast, overload
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 import pandas as pd
 import requests
 from wrapkit.frames import as_polars, empty_tidy, tidy_frame
+from wrapkit.http import RateLimit, RetryPolicy, Throttle, get_with_retries
 from wrapkit.incremental import select_new, upsert
 from wrapkit.io import write_frame
 from wrapkit.log import package_logger
@@ -48,6 +49,24 @@ DEFAULT_LOOKBACK_DAYS = 730
 # is answered with HTTP 400 ("no more than 100 elements").
 _MAX_IDS_PER_REQUEST = 100
 
+# BPstat publishes no request limit. Its API guide only asks users to avoid
+# unnecessary requests ("Evitar pedidos desnecessários"), and a web application
+# firewall sits in front of the API, so the client keeps to one request per
+# second. Every client of the same host shares this budget in the process.
+RATE_LIMIT = RateLimit(
+    requests_per_second=1.0,
+    source=(
+        "no published limit; client default (the API guide asks to avoid "
+        "unnecessary requests: https://bpstat.bportugal.pt/api/media/files/"
+        "scripts/menu/api.html, read 2026-12-05)"
+    ),
+)
+
+# Retries for transient failures (429, 5xx, dropped connections). A numeric
+# Retry-After is honoured in full up to two minutes; every attempt waits on
+# the throttle.
+RETRY_POLICY = RetryPolicy()
+
 # The package logger. As a library it only emits records; its NullHandler keeps
 # them silent until an application (or the CLI, see ``bpstat.__main__``)
 # attaches a handler, e.g. ``logging.getLogger("bpstat").setLevel("DEBUG")``.
@@ -71,7 +90,7 @@ class BPStatClient:
             frame = client.get_observations([88877, 88878])
     """
 
-    def __init__(
+    def __init__(  # ruff: ignore[too-many-arguments] - keyword-only options
         self,
         *,
         base_url: str = DEFAULT_BASE_URL,
@@ -80,6 +99,7 @@ class BPStatClient:
         session: requests.Session | None = None,
         cache_dir: str | Path | None = None,
         cache_ttl: float = DEFAULT_CACHE_TTL,
+        requests_per_second: float | None = None,
     ) -> None:
         """Configure the client.
 
@@ -94,7 +114,14 @@ class BPStatClient:
                 elapses; ``None`` (default) or ``""`` disables caching.
             cache_ttl: Cache lifetime in seconds (default 24 h). Ignored unless
                 ``cache_dir`` is set.
-        """
+            requests_per_second: Request rate. ``None`` (default) or ``0``
+                means :data:`RATE_LIMIT`, one request per second; a slower rate
+                is allowed. Every client of the same host shares one budget.
+
+        Raises:
+            RateLimitError: If ``requests_per_second`` is faster than
+                :data:`RATE_LIMIT` (``wrapkit.http.RateLimitError``).
+        """  # ruff: ignore[docstring-extraneous-exception] - RateLimitError propagates from wrapkit Throttle
         # Strip a trailing slash so path joins never produce a double slash.
         self.base_url = base_url.rstrip("/")
         self.lang = lang
@@ -110,6 +137,14 @@ class BPStatClient:
         self._cache_ttl = cache_ttl
         if self._cache_dir is not None:
             self._cache_dir.mkdir(parents=True, exist_ok=True)
+        # One throttle per host, shared by every client in the process, gates
+        # every network request (retries included); cache hits do not wait.
+        self._throttle = Throttle(
+            requests_per_second,
+            _log,
+            limit=RATE_LIMIT,
+            key=urlsplit(self.base_url).netloc or self.base_url,
+        )
 
     def __enter__(self) -> Self:
         """Return ``self`` for use in a ``with`` block."""
@@ -152,7 +187,16 @@ class BPStatClient:
 
         _log.debug("GET %s %s", path, urlencode(query))
         started = time.monotonic()
-        response = self._session.get(url, params=query, timeout=self.timeout)
+        response = get_with_retries(
+            self._session,
+            url,
+            policy=RETRY_POLICY,
+            throttle=self._throttle,
+            logger=_log,
+            label=path,
+            params=query,
+            timeout=self.timeout,
+        )
         _log.debug(
             "HTTP %s for %s in %.2fs",
             response.status_code,

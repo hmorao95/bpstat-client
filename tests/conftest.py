@@ -8,9 +8,12 @@ from __future__ import annotations
 
 import copy
 import logging
+import time
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 import pytest
+import wrapkit.http
 
 from bpstat.__main__ import _CLI_HANDLER_FLAG
 
@@ -97,3 +100,22 @@ def _reset_package_logger() -> Iterator[None]:
             log.removeHandler(handler)
             handler.close()
     log.setLevel(logging.NOTSET)
+
+
+@pytest.fixture(autouse=True)
+def sleeps(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """Record wrapkit's throttle and retry sleeps instead of sleeping.
+
+    The throttle's request history is shared per host across clients, so it
+    is also cleared, letting each test start with a fresh budget.
+
+    Returns:
+        The seconds each sleep asked for, in order.
+    """
+    recorded: list[float] = []
+    fake_time = SimpleNamespace(
+        sleep=recorded.append, monotonic=time.monotonic, time=time.time
+    )
+    monkeypatch.setattr(wrapkit.http, "time", fake_time)
+    monkeypatch.setattr(wrapkit.http, "_SHARED", {})
+    return recorded
