@@ -1,14 +1,12 @@
 """Tests for the library's logging and the CLI's ``--log-level`` / ``--log-file``.
 
-HTTP is mocked with ``responses``, the on-disk cache (when used) and log files
-live under ``tmp_path``, so nothing touches the network or the home directory.
+HTTP is mocked with ``responses`` and log files live under ``tmp_path``, so
+nothing touches the network or the home directory.
 """
 
 from __future__ import annotations
 
 import logging
-import os
-import time
 from typing import TYPE_CHECKING, Any
 
 import colorlog
@@ -51,29 +49,6 @@ def test_request_and_status_are_logged(
         BPStatClient().get_domains()
     assert "GET /domains/ lang=EN" in caplog.text
     assert "HTTP 200 for /domains/ in" in caplog.text
-
-
-@responses.activate
-def test_cache_hit_and_expiry_are_logged(
-    base_url: str, tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    """A response served from the disk cache, or found stale, says so at DEBUG."""
-    responses.get(f"{base_url}/domains/", json=[])
-    client = BPStatClient(cache_dir=tmp_path, cache_ttl=3600)
-    client.get_domains()
-    with caplog.at_level(logging.DEBUG, logger="bpstat"):
-        client.get_domains()
-    assert "Cache hit:" in caplog.text
-
-    # Age the cached file past the TTL: the next call reports the expiry.
-    old = time.time() - 7200
-    for cached in tmp_path.iterdir():
-        os.utime(cached, (old, old))
-    caplog.clear()
-    with caplog.at_level(logging.DEBUG, logger="bpstat"):
-        client.get_domains()
-    assert "Cache expired:" in caplog.text
-    assert len(responses.calls) == 2
 
 
 @responses.activate

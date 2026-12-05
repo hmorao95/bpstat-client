@@ -300,25 +300,11 @@ def test_new_observations_delegates(base_url, series_meta, jsonstat_payload, tmp
 
 
 @responses.activate
-def test_cache_serves_second_call(base_url, tmp_path):
-    """With a cache dir, a repeated request is served from disk, not the wire."""
-    responses.get(f"{base_url}/domains/", json=[{"id": 1, "label": "x"}])
-    client = BPStatClient(cache_dir=tmp_path)
-
-    client.get_domains()
-    client.get_domains()
-
-    # Only the first call hit the network; the second was a cache hit.
-    assert len(responses.calls) == 1
-
-
-@responses.activate
-@pytest.mark.parametrize("off", [None, ""])
-def test_cache_off_for_none_and_empty(base_url, tmp_path, monkeypatch, off):
-    """``None`` and ``""`` both disable the cache; ``""`` must not cache in cwd."""
+def test_every_call_goes_to_the_api(base_url, tmp_path, monkeypatch):
+    """A repeated request is sent again, and nothing is written to disk."""
     monkeypatch.chdir(tmp_path)
     responses.get(f"{base_url}/domains/", json=[{"id": 1, "label": "x"}])
-    client = BPStatClient(cache_dir=off)
+    client = BPStatClient()
 
     client.get_domains()
     client.get_domains()
@@ -326,16 +312,3 @@ def test_cache_off_for_none_and_empty(base_url, tmp_path, monkeypatch, off):
     # Both calls went to the network and nothing was written to the cwd.
     assert len(responses.calls) == 2
     assert list(tmp_path.iterdir()) == []
-
-
-@responses.activate
-def test_cache_expires(base_url, tmp_path):
-    """A zero TTL forces every request back to the network."""
-    responses.get(f"{base_url}/domains/", json=[{"id": 1, "label": "x"}])
-    client = BPStatClient(cache_dir=tmp_path, cache_ttl=0)
-
-    client.get_domains()
-    client.get_domains()
-
-    # TTL of 0 means the cached copy is never considered fresh.
-    assert len(responses.calls) == 2

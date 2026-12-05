@@ -10,8 +10,7 @@ more) through a REST API that returns observations in the
 that is awkward to consume directly. This wrapper browses domains and datasets,
 resolves series metadata, and parses the cubes into tidy
 [pandas](https://pandas.pydata.org/) DataFrames, with date filtering, a wide
-pivot, CSV/Excel/Parquet export, incremental updates, an optional on-disk cache
-and a [python-fire](https://github.com/google/python-fire) command-line
+pivot, CSV/Excel/Parquet export, incremental updates and a [python-fire](https://github.com/google/python-fire) command-line
 interface. Labels come in English or Portuguese. No API key is required; the
 data is public.
 
