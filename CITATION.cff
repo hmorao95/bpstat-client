@@ -9,8 +9,8 @@ type: software
 authors:
   - family-names: "Morão"
     given-names: "Hugo"
-    email: "hfmorao@gmail.com"
-version: "0.5.2"
+    email: "132693995+hmorao95@users.noreply.github.com"
+version: "0.6.0"
 date-released: "2026-12-01"
 license: MIT
 repository-code: "https://github.com/hmorao95/bpstat-pt-api"

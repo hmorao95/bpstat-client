@@ -23,6 +23,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** Python 3.12 is now the minimum supported version (3.10
+  reached end of life in October 2026); 3.10 and 3.11 users keep 0.5.2, the
+  last release that supports them. The `typing-extensions` dependency (needed
+  only before 3.11) is dropped.
+- Lock refreshed; soupsieve 4.x (security fixes).
+- The author e-mail in `pyproject.toml` and `CITATION.cff` is now the GitHub
+  no-reply address.
 - Behaviour change: the client used to send requests back to back with no
   throttle and no retries. Multi-series fetches and long series-id lists now
   take about one second per request.

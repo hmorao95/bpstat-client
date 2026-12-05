@@ -26,15 +26,10 @@ from bpstat.jsonstat import jsonstat_to_dataframe
 from bpstat.models import Dataset, Domain, Series
 
 if TYPE_CHECKING:
-    import sys
     from collections.abc import Iterable
+    from typing import Self
 
     import polars as pl
-
-    if sys.version_info >= (3, 11):
-        from typing import Self
-    else:
-        from typing_extensions import Self
 
 DEFAULT_BASE_URL = "https://bpstat.bportugal.pt/data/v1"
 DEFAULT_TIMEOUT = 30.0
