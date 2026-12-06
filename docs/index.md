@@ -1,4 +1,4 @@
-# bpstat-pt-api
+# bpstat-client
 
 A typed Python wrapper around the Banco de Portugal **BPstat**
 ([Statistics](https://bpstat.bportugal.pt/)) data API.
@@ -22,7 +22,7 @@ with BPStatClient(lang="EN") as client:
     client.get_observations(88877, start="2000")  # VAT, State budget outturn
 ```
 
-The import name is `bpstat`; the distribution is `bpstat-pt-api`.
+The import name is `bpstat`; the distribution is `bpstat-client`.
 
 ```{toctree}
 :maxdepth: 2

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-06
+
+### Changed
+
+- No further releases are made under the old name `bpstat-pt-api`; its last release is 0.6.0. Install `bpstat-client` instead.
+- Renamed to `bpstat-client` (was `bpstat-pt-api`): the PyPI distribution and the repository (and the console command, where it carried the old name). The import package is unchanged.
+
 ## [0.6.0] - 2026-12-06
 
 ### Added
@@ -25,7 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Published to PyPI as `bpstat-pt-api`; wrapkit now comes from PyPI (`wrapkit>=0.4,<0.5`).
+- Published to PyPI as `bpstat-client`; wrapkit now comes from PyPI (`wrapkit>=0.4,<0.5`).
 - **Breaking:** Python 3.12 is now the minimum supported version (3.10
   reached end of life in October 2026); 3.10 and 3.11 users keep 0.5.2, the
   last release that supports them. The `typing-extensions` dependency (needed
@@ -301,14 +308,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Test suite (48 tests) with mocked HTTP, and a GitHub Actions CI workflow
   running ruff, mypy, and pytest across Python 3.10–3.12.
 
-[Unreleased]: https://github.com/hmorao95/bpstat-pt-api/compare/v0.6.0...HEAD
-[0.6.0]: https://github.com/hmorao95/bpstat-pt-api/compare/v0.5.2...v0.6.0
-[0.5.2]: https://github.com/hmorao95/bpstat-pt-api/compare/v0.5.1...v0.5.2
-[0.5.1]: https://github.com/hmorao95/bpstat-pt-api/compare/v0.5.0...v0.5.1
-[0.5.0]: https://github.com/hmorao95/bpstat-pt-api/compare/v0.4.1...v0.5.0
-[0.4.1]: https://github.com/hmorao95/bpstat-pt-api/compare/v0.4.0...v0.4.1
-[0.4.0]: https://github.com/hmorao95/bpstat-pt-api/compare/v0.3.0...v0.4.0
-[0.3.0]: https://github.com/hmorao95/bpstat-pt-api/compare/v0.2.1...v0.3.0
-[0.2.1]: https://github.com/hmorao95/bpstat-pt-api/compare/v0.2.0...v0.2.1
-[0.2.0]: https://github.com/hmorao95/bpstat-pt-api/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/hmorao95/bpstat-pt-api/releases/tag/v0.1.0
+[Unreleased]: https://github.com/hmorao95/bpstat-client/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/hmorao95/bpstat-client/compare/v0.6.0...v0.7.0
+[0.6.0]: https://github.com/hmorao95/bpstat-client/compare/v0.5.2...v0.6.0
+[0.5.2]: https://github.com/hmorao95/bpstat-client/compare/v0.5.1...v0.5.2
+[0.5.1]: https://github.com/hmorao95/bpstat-client/compare/v0.5.0...v0.5.1
+[0.5.0]: https://github.com/hmorao95/bpstat-client/compare/v0.4.1...v0.5.0
+[0.4.1]: https://github.com/hmorao95/bpstat-client/compare/v0.4.0...v0.4.1
+[0.4.0]: https://github.com/hmorao95/bpstat-client/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/hmorao95/bpstat-client/compare/v0.2.1...v0.3.0
+[0.2.1]: https://github.com/hmorao95/bpstat-client/compare/v0.2.0...v0.2.1
+[0.2.0]: https://github.com/hmorao95/bpstat-client/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/hmorao95/bpstat-client/releases/tag/v0.1.0

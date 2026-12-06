@@ -1153,4 +1153,4 @@ def _as_polars(frame: pd.DataFrame) -> pl.DataFrame:
         The same data as a :class:`polars.DataFrame`; an ``ImportError`` naming
         the ``polars`` extra is raised if polars is not installed.
     """
-    return as_polars(frame, "bpstat-pt-api")
+    return as_polars(frame, "bpstat-client")

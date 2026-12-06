@@ -5,7 +5,7 @@ may find it useful too.
 
 ## What this is
 
-`bpstat-pt-api` (import name `bpstat`) is a small, typed Python wrapper around
+`bpstat-client` (import name `bpstat`) is a small, typed Python wrapper around
 the Banco de Portugal [BPstat](https://bpstat.bportugal.pt/) statistics API
 (`https://bpstat.bportugal.pt/data/v1`). It browses domains and datasets,
 resolves series metadata, downloads observations and parses the JSON-stat 2.0
@@ -145,7 +145,7 @@ forbid redistributing is committed or shipped in the package.
      citation line, and **`uv.lock`** (`uv lock`);
   3. commit, push, wait for CI;
   4. `git tag -a vX.Y.Z` and `gh release create vX.Y.Z`.
-- Releases publish to PyPI as `bpstat-pt-api`: publishing a GitHub release runs
+- Releases publish to PyPI as `bpstat-client`: publishing a GitHub release runs
   `.github/workflows/publish.yml` (also `workflow_dispatch`), which on a release
   checks that the tag, `pyproject` and `CITATION` versions agree, then runs
   `uv build` and `uv publish` through PyPI Trusted Publishing (needs the Trusted

@@ -1,7 +1,7 @@
-# bpstat-pt-api
+# bpstat-client
 
-[![Tests](https://github.com/hmorao95/bpstat-pt-api/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/bpstat-pt-api/actions/workflows/ci.yml)
-[![PyPI](https://img.shields.io/pypi/v/bpstat-pt-api.svg)](https://pypi.org/project/bpstat-pt-api/)
+[![Tests](https://github.com/hmorao95/bpstat-client/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/bpstat-client/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/bpstat-client.svg)](https://pypi.org/project/bpstat-client/)
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
@@ -39,9 +39,9 @@ No API key required; the data is public.
 Python 3.12 or newer is required.
 
 ```bash
-uv add bpstat-pt-api
+uv add bpstat-client
 # or
-pip install bpstat-pt-api
+pip install bpstat-client
 ```
 
 Try it: list the statistical domains, then save a series (VAT, State budget
@@ -230,9 +230,9 @@ Rows are sorted by `series_id`, then `date`. `tidy` cannot be combined with
 is an optional extra:
 
 ```bash
-uv add "bpstat-pt-api[polars]"
+uv add "bpstat-client[polars]"
 # or
-pip install "bpstat-pt-api[polars]"
+pip install "bpstat-client[polars]"
 ```
 
 ## Parquet
@@ -396,7 +396,7 @@ it if needed). Python 3.12 is the minimum supported version.
 
 If you use this package, please cite it (see CITATION.cff):
 
-> Morão, H. (2026). *bpstat-pt-api* (version 0.6.0). https://pypi.org/project/bpstat-pt-api/
+> Morão, H. (2026). *bpstat-client* (version 0.7.0). https://pypi.org/project/bpstat-client/
 
 Please also credit the underlying data source, BPstat (Banco de Portugal).
 

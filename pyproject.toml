@@ -1,6 +1,6 @@
 [project]
-name = "bpstat-pt-api"
-version = "0.6.0"
+name = "bpstat-client"
+version = "0.7.0"
 description = "A typed Python wrapper for the Banco de Portugal BPstat statistics API."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -30,10 +30,10 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/hmorao95/bpstat-pt-api"
-Repository = "https://github.com/hmorao95/bpstat-pt-api"
-Changelog = "https://github.com/hmorao95/bpstat-pt-api/blob/main/CHANGELOG.md"
-Issues = "https://github.com/hmorao95/bpstat-pt-api/issues"
+Homepage = "https://github.com/hmorao95/bpstat-client"
+Repository = "https://github.com/hmorao95/bpstat-client"
+Changelog = "https://github.com/hmorao95/bpstat-client/blob/main/CHANGELOG.md"
+Issues = "https://github.com/hmorao95/bpstat-client/issues"
 "Data source" = "https://bpstat.bportugal.pt/"
 
 [project.scripts]
