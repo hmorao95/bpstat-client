@@ -1,6 +1,5 @@
 # bpstat-pt-api
 
-[![CI](https://github.com/hmorao95/bpstat-pt-api/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/bpstat-pt-api/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
@@ -395,7 +394,7 @@ it if needed). Python 3.12 is the minimum supported version.
 
 If you use this package, please cite it (see CITATION.cff):
 
-> Morão, H. (2026). *bpstat-pt-api* (version 0.6.0). https://github.com/hmorao95/bpstat-pt-api
+> Morão, H. (2026). *bpstat-pt-api* (version 0.6.0). https://pypi.org/project/bpstat-pt-api/
 
 Please also credit the underlying data source, BPstat (Banco de Portugal).
 
