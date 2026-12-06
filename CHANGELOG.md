@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-06
+
 ### Added
 
 - Requests now keep to BPstat's request limit. BPstat publishes no number
@@ -34,10 +36,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Behaviour change: the client used to send requests back to back with no
   throttle and no retries. Multi-series fetches and long series-id lists now
   take about one second per request.
-- wrapkit is now pinned at
-  [v0.3.1](https://github.com/hmorao95/wrapkit/releases/tag/v0.3.1) (was
-  v0.2.10), for its `RateLimit`, shared `Throttle` and `get_with_retries`
-  (which waits out a server's `Retry-After` in full).
 - README: the "License" section is now "Data and terms". The MIT License
   covers the code only; BPstat's conditions (use is free; reproduce accurately,
   name Banco de Portugal as the source, flag any change; read 2026-12-05) are
@@ -303,7 +301,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Test suite (48 tests) with mocked HTTP, and a GitHub Actions CI workflow
   running ruff, mypy, and pytest across Python 3.10–3.12.
 
-[Unreleased]: https://github.com/hmorao95/bpstat-pt-api/compare/v0.5.2...HEAD
+[Unreleased]: https://github.com/hmorao95/bpstat-pt-api/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/hmorao95/bpstat-pt-api/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/hmorao95/bpstat-pt-api/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/hmorao95/bpstat-pt-api/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/hmorao95/bpstat-pt-api/compare/v0.4.1...v0.5.0
