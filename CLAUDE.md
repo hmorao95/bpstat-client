@@ -17,3 +17,5 @@ Key reminders for this repo:
   environment variable.
 - Releases bump the version in `pyproject.toml`, `CITATION.cff`,
   `src/bpstat/__init__.py`, the README citation and `uv.lock` together.
+- Citation and data terms: keep `CITATION.cff`, the README citation and the README
+  "Data and terms" section up to date; never commit or ship BPstat data.
