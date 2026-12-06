@@ -2,16 +2,12 @@
 
 Requires Python 3.12 or newer.
 
-The package is not on PyPI yet, so install it from GitHub:
+Install it from PyPI:
 
 ```bash
-pip install git+https://github.com/hmorao95/bpstat-pt-api.git
-```
-
-Or, in a [uv](https://docs.astral.sh/uv/) project:
-
-```bash
-uv add git+https://github.com/hmorao95/bpstat-pt-api.git
+uv add bpstat-pt-api
+# or
+pip install bpstat-pt-api
 ```
 
 To work on the package itself, clone it and let uv create the environment:
@@ -28,7 +24,9 @@ uv run bpstat domains
 `as_polars=True` needs [polars](https://pola.rs/), an optional extra:
 
 ```bash
-uv add "bpstat-pt-api[polars] @ git+https://github.com/hmorao95/bpstat-pt-api.git"
+uv add "bpstat-pt-api[polars]"
+# or
+pip install "bpstat-pt-api[polars]"
 ```
 
 `pyarrow` (Parquet export) and `openpyxl` (Excel export) are regular
