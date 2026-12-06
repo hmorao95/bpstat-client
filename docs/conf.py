@@ -1,15 +1,15 @@
-"""Sphinx configuration for the bpstat-pt-api documentation site."""
+"""Sphinx configuration for the bpstat-client documentation site."""
 
 from __future__ import annotations
 
 from importlib import metadata
 
-project = "bpstat-pt-api"
+project = "bpstat-client"
 author = "Hugo Morão"
 copyright = "2026, Hugo Morão"  # noqa: A001 - Sphinx requires this global name
 
 try:
-    release = metadata.version("bpstat-pt-api")
+    release = metadata.version("bpstat-client")
 except metadata.PackageNotFoundError:  # pragma: no cover - not installed
     release = "0.0.0"
 version = release
@@ -38,8 +38,8 @@ intersphinx_mapping = {
 }
 
 html_theme = "pydata_sphinx_theme"
-html_title = "bpstat-pt-api"
+html_title = "bpstat-client"
 html_theme_options = {
-    "github_url": "https://github.com/hmorao95/bpstat-pt-api",
+    "github_url": "https://github.com/hmorao95/bpstat-client",
     "navigation_with_keys": True,
 }

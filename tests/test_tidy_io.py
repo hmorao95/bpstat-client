@@ -211,7 +211,7 @@ def test_as_polars() -> None:
 def test_as_polars_missing(monkeypatch: pytest.MonkeyPatch) -> None:
     """Without polars, the error says how to install the extra."""
     monkeypatch.setitem(sys.modules, "polars", None)
-    with pytest.raises(ImportError, match=r"bpstat-pt-api\[polars\]"):
+    with pytest.raises(ImportError, match=r"bpstat-client\[polars\]"):
         BPStatClient().get_observations(88877, as_polars=True)
 
 

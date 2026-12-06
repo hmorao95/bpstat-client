@@ -5,16 +5,16 @@ Requires Python 3.12 or newer.
 Install it from PyPI:
 
 ```bash
-uv add bpstat-pt-api
+uv add bpstat-client
 # or
-pip install bpstat-pt-api
+pip install bpstat-client
 ```
 
 To work on the package itself, clone it and let uv create the environment:
 
 ```bash
-git clone https://github.com/hmorao95/bpstat-pt-api.git
-cd bpstat-pt-api
+git clone https://github.com/hmorao95/bpstat-client.git
+cd bpstat-client
 uv sync
 uv run bpstat domains
 ```
@@ -24,9 +24,9 @@ uv run bpstat domains
 `as_polars=True` needs [polars](https://pola.rs/), an optional extra:
 
 ```bash
-uv add "bpstat-pt-api[polars]"
+uv add "bpstat-client[polars]"
 # or
-pip install "bpstat-pt-api[polars]"
+pip install "bpstat-client[polars]"
 ```
 
 `pyarrow` (Parquet export) and `openpyxl` (Excel export) are regular
