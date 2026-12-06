@@ -29,10 +29,11 @@ Layout:
   for provenance and is excluded from ruff.
 
 Shared plumbing comes from [`wrapkit`](https://github.com/hmorao95/wrapkit),
-pinned by git tag in `pyproject.toml`: the package logger, CLI logging and the
+from PyPI (`wrapkit>=0.4,<0.5` in `pyproject.toml`): the package logger, CLI logging and the
 plain log-file formatter, the CLI's text and boolean-flag helpers, the tidy
 shape's column order/dtypes/sort, polars conversion and CSV/Parquet writing. Fix
-shared bugs there, release a tag, then bump the pin here. These stay here:
+shared bugs there, release it to PyPI, then raise the bound
+here. These stay here:
 `main()` calls Fire itself (wrapkit's `run()` returns `None`, and callers and
 tests use the subcommand's return value); the inclusive end-of-period
 date filter and the period-start rule; Excel export (pandas' default sheet
@@ -136,8 +137,8 @@ wrong for a case, add a narrowly-scoped ignore with a comment explaining why.
      citation line, and **`uv.lock`** (`uv lock`);
   3. commit, push, wait for CI;
   4. `git tag -a vX.Y.Z` and `gh release create vX.Y.Z`.
-- Publishing is manual: a published GitHub release no longer publishes to PyPI
-  (the package is not on PyPI yet). Run the Publish workflow
-  (`.github/workflows/publish.yml`: uv build + `uv publish` via PyPI Trusted
-  Publishing, no token) by hand once a Trusted Publisher exists.
-  The Trusted Publisher needs a `pypi` environment on the repository.
+- Releases publish to PyPI as `bpstat-pt-api`: publishing a GitHub release runs
+  `.github/workflows/publish.yml` (also `workflow_dispatch`), which on a release
+  checks that the tag, `pyproject` and `CITATION` versions agree, then runs
+  `uv build` and `uv publish` through PyPI Trusted Publishing (needs the Trusted
+  Publisher and the `pypi` environment).

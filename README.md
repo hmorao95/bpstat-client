@@ -6,8 +6,8 @@
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![Checked with mypy](https://img.shields.io/badge/mypy-checked-2a6db2.svg)](https://mypy-lang.org/)
 [![pre-commit](https://img.shields.io/badge/pre--commit-enabled-brightgreen?logo=pre-commit)](https://github.com/pre-commit/pre-commit)
-[![Keep a Changelog](https://img.shields.io/badge/changelog-Keep%20a%20Changelog-orange.svg)](CHANGELOG.md)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+![Keep a Changelog](https://img.shields.io/badge/changelog-Keep%20a%20Changelog-orange.svg)
+![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)
 
 A typed Python wrapper around the Banco de Portugal **BPstat**
 ([Statistics](https://bpstat.bportugal.pt/)) data API.
@@ -35,45 +35,24 @@ No API key required; the data is public.
 
 ## Installation
 
-You need [git](https://git-scm.com/downloads) and
-[uv](https://docs.astral.sh/uv/) (a fast Python package manager). Install uv if
-you do not have it:
+Python 3.12 or newer is required.
 
 ```bash
-# macOS / Linux
-curl -LsSf https://astral.sh/uv/install.sh | sh
-```
-
-```powershell
-# Windows (PowerShell)
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-```
-
-Then clone and install (uv creates a `.venv` and installs a suitable Python if
-needed; Python 3.12 or newer is required):
-
-```bash
-git clone https://github.com/hmorao95/bpstat-pt-api.git
-cd bpstat-pt-api
-uv sync
+uv add bpstat-pt-api
+# or
+pip install bpstat-pt-api
 ```
 
 Try it: list the statistical domains, then save a series (VAT, State budget
 outturn) to a CSV you can open in Excel.
 
 ```bash
-uv run bpstat domains
-uv run bpstat to-csv vat.csv 88877
+bpstat domains
+bpstat to-csv vat.csv 88877
 ```
 
 `vat.csv` now holds one row per `series_id, series_label, reference_date,
 value`.
-
-To use the library from another uv project, add it as a dependency:
-
-```bash
-uv add git+https://github.com/hmorao95/bpstat-pt-api.git
-```
 
 ## Usage
 
@@ -250,7 +229,9 @@ Rows are sorted by `series_id`, then `date`. `tidy` cannot be combined with
 is an optional extra:
 
 ```bash
-uv add "bpstat-pt-api[polars] @ git+https://github.com/hmorao95/bpstat-pt-api.git"
+uv add "bpstat-pt-api[polars]"
+# or
+pip install "bpstat-pt-api[polars]"
 ```
 
 ## Parquet
@@ -316,7 +297,7 @@ to its latest date (gaps below that maximum are not backfilled). Pass
 a file in the tidy shape instead (the cutoff then applies to `date`); use the
 same shape for a given file.
 
-See [`examples/quickstart.py`](examples/quickstart.py) for a runnable,
+See `examples/quickstart.py` for a runnable,
 commented walkthrough (`uv run python examples/quickstart.py`).
 
 ## What's available
@@ -377,7 +358,7 @@ HTML as a downloadable `docs-html` artifact of the run; the site is not deployed
 
 ## Development
 
-See [AGENTS.md](AGENTS.md) for the conventions and the full quality gate, which
+See AGENTS.md for the conventions and the full quality gate, which
 CI (`.github/workflows/ci.yml`) runs on every push and pull request:
 
 ```bash
@@ -405,14 +386,14 @@ uvx pre-commit run --all-files
 ```
 
 Build the sdist and wheel with `uv build`. Release notes are kept in
-[CHANGELOG.md](CHANGELOG.md) (Keep a Changelog format).
+CHANGELOG.md (Keep a Changelog format).
 
 In a clone, `uv sync` uses Python 3.12, set in `.python-version` (uv downloads
 it if needed). Python 3.12 is the minimum supported version.
 
 ## Citation
 
-If you use this package, please cite it (see [CITATION.cff](CITATION.cff)):
+If you use this package, please cite it (see CITATION.cff):
 
 > Morão, H. (2026). *bpstat-pt-api* (version 0.6.0). https://github.com/hmorao95/bpstat-pt-api
 
