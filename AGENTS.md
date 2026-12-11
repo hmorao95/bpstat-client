@@ -20,7 +20,8 @@ Layout:
   - `jsonstat.py`: the JSON-stat 2.0 parser (`jsonstat_to_dataframe`).
   - `models.py`: frozen dataclasses `Domain`, `Dataset`, `Series`.
   - `exceptions.py`: `BPStatError` and its subclasses.
-  - `__main__.py`: the Fire CLI (`BPStatCLI`, `main`); also enables
+  - `__main__.py`: the Fire CLI (`BPStatCLI`, `main`, and `cli`, the console
+    script's entry, which returns `None`); also enables
     `python -m bpstat`.
   - `__init__.py`: re-exports the public API; `py.typed` marks it typed.
 - `tests/`: network-mocked pytest suite (no API calls).

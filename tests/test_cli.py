@@ -292,3 +292,45 @@ def test_cli_api_error_exits_cleanly(base_url, capsys):
     assert info.value.code == 1
     # A 500 is retried (a WARNING each) before the error line.
     assert capsys.readouterr().err.splitlines()[-1].startswith("Error: ")
+
+
+@responses.activate
+def test_console_script_exits_zero_on_success(base_url, monkeypatch, capsys):
+    """The console entry returns ``None``, so ``sys.exit(cli())`` exits 0.
+
+    The generated script runs ``sys.exit(cli())``; a non-``None`` value there
+    would be printed to stderr and make the process exit 1.
+    """
+    responses.get(f"{base_url}/domains/", json=[{"id": 1, "label": "Finance"}])
+    monkeypatch.setattr("sys.argv", ["bpstat", "domains"])
+
+    with pytest.raises(SystemExit) as info:
+        raise SystemExit(cli.cli())
+
+    assert info.value.code is None
+    out, err = capsys.readouterr()
+    assert "Finance" in out
+    assert "Finance" not in err
+
+
+@responses.activate
+def test_console_script_exits_one_on_error(base_url, monkeypatch, capsys):
+    """The console entry still exits 1 with a one-line error on an API failure."""
+    responses.get(f"{base_url}/domains/", status=500, body="boom")
+    monkeypatch.setattr("sys.argv", ["bpstat", "domains"])
+
+    with pytest.raises(SystemExit) as info:
+        cli.cli()
+
+    assert info.value.code == 1
+    assert capsys.readouterr().err.splitlines()[-1].startswith("Error: ")
+
+
+def test_console_script_points_at_cli():
+    """``[project.scripts]`` names :func:`bpstat.__main__.cli`, not ``main``."""
+    import tomllib
+    from pathlib import Path
+
+    pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    scripts = tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]["scripts"]
+    assert scripts == {"bpstat": "bpstat.__main__:cli"}

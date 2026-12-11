@@ -37,7 +37,7 @@ Issues = "https://github.com/hmorao95/bpstat-client/issues"
 "Data source" = "https://bpstat.bportugal.pt/"
 
 [project.scripts]
-bpstat = "bpstat.__main__:main"
+bpstat = "bpstat.__main__:cli"
 
 [project.optional-dependencies]
 # as_polars=True output; pyarrow (for the conversion) is already a runtime dependency.

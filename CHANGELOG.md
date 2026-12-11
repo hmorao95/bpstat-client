@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The `bpstat` console command now exits 0 on success. It used to exit 1 after
+  every command that returns output, and print that output a second time to
+  stderr, because the console script passed the command's return value to
+  `sys.exit`. The console script now calls a new `bpstat.__main__:cli`, which
+  returns `None`; `main()` still returns the subcommand's value.
+
 ## [0.7.0] - 2026-12-06
 
 ### Changed
