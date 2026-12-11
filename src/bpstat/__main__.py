@@ -415,7 +415,10 @@ class BPStatCLI:
 
 
 def main(argv: list[str] | None = None) -> Any:
-    """Entry point for the ``bpstat`` console script.
+    """Run the CLI and return the subcommand's value.
+
+    The ``bpstat`` console script calls :func:`cli` instead, which drops this
+    return value so a successful command exits 0.
 
     Args:
         argv: Optional argument list; defaults to ``sys.argv`` when ``None``.
@@ -446,5 +449,17 @@ def main(argv: list[str] | None = None) -> Any:
         raise SystemExit(1) from exc
 
 
-if __name__ == "__main__":
+def cli() -> None:
+    """Entry point for the ``bpstat`` console script.
+
+    The generated console script calls ``sys.exit(cli())``. Passing
+    :func:`main`'s return value there would make Python print it to stderr a
+    second time and exit with status 1 on every successful command, so this
+    wrapper returns ``None``. Expected errors still exit 1 (``main`` raises
+    :class:`SystemExit`).
+    """
     main()
+
+
+if __name__ == "__main__":
+    cli()
