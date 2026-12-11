@@ -42,3 +42,5 @@ Command line
 ------------
 
 .. autofunction:: bpstat.__main__.main
+
+.. autofunction:: bpstat.__main__.cli
