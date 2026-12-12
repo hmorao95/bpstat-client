@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Contributor tooling: `CLAUDE.md` now only points to `AGENTS.md`, which gains
+  guidance on writing for human readers and on code review. New pre-commit
+  hooks check `pyproject.toml`, the `uv.lock` sync and the workflows; every
+  hook is pinned to a commit SHA. Added `.gitattributes` (LF line endings),
+  `.editorconfig` and a pull request template.
+
+### Security
+
+- The GitHub Actions workflows pin every action to a commit SHA, check out
+  without persisting the token, and grant only read access except where a job
+  needs more (PyPI publishing). Dependabot waits seven days before proposing a
+  new release.
+
 ### Fixed
 
 - The `bpstat` console command now exits 0 on success. It used to exit 1 after
