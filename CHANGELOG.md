@@ -7,8 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-12
+
 ### Changed
 
+- The documentation is published to GitHub Pages, at
+  <https://hmorao95.github.io/bpstat-client/>: the Docs workflow deploys the site on
+  pushes to `main` instead of keeping it as a run artifact.
 - Code moved to the standard wrapper layout: the Fire CLI (`BPStatCLI`,
   `main`, `cli`) moved from `bpstat/__main__.py` to `bpstat/cli.py`, and
   `__main__.py` now only runs `cli()` for `python -m bpstat`. The console
@@ -336,7 +341,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Test suite (48 tests) with mocked HTTP, and a GitHub Actions CI workflow
   running ruff, mypy, and pytest across Python 3.10–3.12.
 
-[Unreleased]: https://github.com/hmorao95/bpstat-client/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/hmorao95/bpstat-client/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/hmorao95/bpstat-client/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/hmorao95/bpstat-client/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/hmorao95/bpstat-client/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/hmorao95/bpstat-client/compare/v0.5.1...v0.5.2

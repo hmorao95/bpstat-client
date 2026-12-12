@@ -356,8 +356,8 @@ A Sphinx site (installation, usage guide, API reference generated from the
 docstrings, glossary and changelog) lives in `docs/`. Documentation: build
 locally with `uv run --group docs sphinx-build docs docs/_build/html`, then open
 `docs/_build/html/index.html`. CI (`.github/workflows/docs.yml`) builds it on
-every push and pull request, with warnings treated as errors, and keeps the
-HTML as a downloadable `docs-html` artifact of the run; the site is not deployed.
+every push and pull request, with warnings treated as errors, and publishes it
+to <https://hmorao95.github.io/bpstat-client/> from `main`.
 
 ## Layout
 
@@ -446,7 +446,7 @@ it if needed). Python 3.12 is the minimum supported version.
 
 If you use this package, please cite it (see CITATION.cff):
 
-> Morão, H. (2026). *bpstat-client* (version 0.7.0). https://pypi.org/project/bpstat-client/
+> Morão, H. (2026). *bpstat-client* (version 0.8.0). https://pypi.org/project/bpstat-client/
 
 Please also credit the underlying data source, BPstat (Banco de Portugal).
 
