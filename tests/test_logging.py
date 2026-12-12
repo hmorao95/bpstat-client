@@ -14,7 +14,7 @@ import pytest
 import responses
 
 from bpstat import BPStatClient
-from bpstat.__main__ import _CLI_HANDLER_FLAG, _configure_logging, main
+from bpstat.cli import _CLI_HANDLER_FLAG, _configure_logging, main
 
 if TYPE_CHECKING:
     from pathlib import Path

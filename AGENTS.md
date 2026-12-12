@@ -20,11 +20,12 @@ Layout:
   - `jsonstat.py`: the JSON-stat 2.0 parser (`jsonstat_to_dataframe`).
   - `models.py`: frozen dataclasses `Domain`, `Dataset`, `Series`.
   - `exceptions.py`: `BPStatError` and its subclasses.
-  - `__main__.py`: the Fire CLI (`BPStatCLI`, `main`, and `cli`, the console
-    script's entry, which returns `None`); also enables
-    `python -m bpstat`.
+  - `cli.py`: the Fire CLI (`BPStatCLI`, `main`, and `cli`, the console
+    script's entry, which returns `None`).
+  - `__main__.py`: enables `python -m bpstat` by calling `cli()`.
   - `__init__.py`: re-exports the public API; `py.typed` marks it typed.
-- `tests/`: network-mocked pytest suite (no API calls).
+- `tests/`: network-mocked pytest suite (no API calls), with a
+  `test_<module>.py` for each module plus feature-level test files.
 - `docs/`: the Sphinx site (built in CI, not deployed).
 - `examples/`: runnable examples; `legacy_extraction_script.py` is kept verbatim
   for provenance and is excluded from ruff.
@@ -153,7 +154,7 @@ codespell back to the versions in `uv.lock` if it moved them past those.
 
 - Never hit the network. Register routes with `responses` (see the fixtures and
   `BASE` URL in `tests/conftest.py`); unregistered URLs fail the test.
-- CLI tests drive `bpstat.__main__.main([...])` with an argv list.
+- CLI tests drive `bpstat.cli.main([...])` with an argv list.
 - Add tests for every new behavior; keep coverage healthy.
 
 ## Dependencies

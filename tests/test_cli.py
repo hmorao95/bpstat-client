@@ -1,4 +1,4 @@
-"""Tests for the fire-powered ``bpstat`` CLI in :mod:`bpstat.__main__`.
+"""Tests for the fire-powered ``bpstat`` CLI in :mod:`bpstat.cli`.
 
 ``main(argv)`` returns whatever the invoked subcommand returns (Fire also
 prints it), so the tests assert on those return values plus the mocked request
@@ -12,8 +12,8 @@ import pytest
 import requests
 import responses
 
-from bpstat import __main__ as cli
-from bpstat.__main__ import main
+from bpstat import cli
+from bpstat.cli import main
 
 
 @responses.activate
@@ -327,10 +327,17 @@ def test_console_script_exits_one_on_error(base_url, monkeypatch, capsys):
 
 
 def test_console_script_points_at_cli():
-    """``[project.scripts]`` names :func:`bpstat.__main__.cli`, not ``main``."""
+    """``[project.scripts]`` names :func:`bpstat.cli.cli`, not ``main``."""
     import tomllib
     from pathlib import Path
 
     pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
     scripts = tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]["scripts"]
-    assert scripts == {"bpstat": "bpstat.__main__:cli"}
+    assert scripts == {"bpstat": "bpstat.cli:cli"}
+
+
+def test_python_m_runs_the_cli():
+    """``python -m bpstat`` dispatches to the same :func:`bpstat.cli.cli`."""
+    from bpstat import __main__ as entry
+
+    assert entry.cli is cli.cli

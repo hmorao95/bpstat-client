@@ -37,7 +37,7 @@ Issues = "https://github.com/hmorao95/bpstat-client/issues"
 "Data source" = "https://bpstat.bportugal.pt/"
 
 [project.scripts]
-bpstat = "bpstat.__main__:cli"
+bpstat = "bpstat.cli:cli"
 
 [project.optional-dependencies]
 # as_polars=True output; pyarrow (for the conversion) is already a runtime dependency.
@@ -209,7 +209,7 @@ ignore = [
 "src/bpstat/client.py" = [
     "any-type", # the private JSON helpers (_get, cache read/write) carry decoded, untyped JSON
 ]
-"src/bpstat/__main__.py" = [
+"src/bpstat/cli.py" = [
     "any-type", # main() returns whatever the Fire-dispatched subcommand returns
 ]
 "examples/*" = [

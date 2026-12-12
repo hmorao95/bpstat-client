@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 import wrapkit.http
 
-from bpstat.__main__ import _CLI_HANDLER_FLAG
+from bpstat.cli import _CLI_HANDLER_FLAG
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
