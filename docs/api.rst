@@ -41,6 +41,6 @@ Exceptions
 Command line
 ------------
 
-.. autofunction:: bpstat.__main__.main
+.. autofunction:: bpstat.cli.main
 
-.. autofunction:: bpstat.__main__.cli
+.. autofunction:: bpstat.cli.cli

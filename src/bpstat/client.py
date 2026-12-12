@@ -60,7 +60,7 @@ RATE_LIMIT = RateLimit(
 RETRY_POLICY = RetryPolicy()
 
 # The package logger. As a library it only emits records; its NullHandler keeps
-# them silent until an application (or the CLI, see ``bpstat.__main__``)
+# them silent until an application (or the CLI, see ``bpstat.cli``)
 # attaches a handler, e.g. ``logging.getLogger("bpstat").setLevel("DEBUG")``.
 # The API is public and keyless, so there is nothing to redact.
 _log = package_logger("bpstat")

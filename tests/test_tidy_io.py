@@ -11,7 +11,7 @@ import pytest
 import responses
 
 from bpstat import BPStatClient
-from bpstat.__main__ import main
+from bpstat.cli import main
 from bpstat.client import _period_start, _to_tidy
 
 if TYPE_CHECKING:

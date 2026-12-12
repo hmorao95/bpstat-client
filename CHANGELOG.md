@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Code moved to the standard wrapper layout: the Fire CLI (`BPStatCLI`,
+  `main`, `cli`) moved from `bpstat/__main__.py` to `bpstat/cli.py`, and
+  `__main__.py` now only runs `cli()` for `python -m bpstat`. The console
+  script now targets `bpstat.cli:cli`. Public imports from `bpstat` and the
+  `bpstat` command are unchanged.
 - Contributor tooling: `CLAUDE.md` now only points to `AGENTS.md`, which gains
   guidance on writing for human readers and on code review. New pre-commit
   hooks check `pyproject.toml`, the `uv.lock` sync and the workflows; every

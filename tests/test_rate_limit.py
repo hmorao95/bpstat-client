@@ -11,7 +11,7 @@ import responses
 from wrapkit.http import RateLimitError
 
 from bpstat import BPStatClient
-from bpstat.__main__ import main
+from bpstat.cli import main
 from bpstat.client import RATE_LIMIT
 
 if TYPE_CHECKING:
