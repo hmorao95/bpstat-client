@@ -26,7 +26,7 @@ Layout:
   - `__init__.py`: re-exports the public API; `py.typed` marks it typed.
 - `tests/`: network-mocked pytest suite (no API calls), with a
   `test_<module>.py` for each module plus feature-level test files.
-- `docs/`: the Sphinx site (built in CI, not deployed).
+- `docs/`: the Sphinx site (built in CI, published to GitHub Pages from `main`).
 - `examples/`: runnable examples; `legacy_extraction_script.py` is kept verbatim
   for provenance and is excluded from ruff.
 
@@ -84,7 +84,7 @@ uv run --group docs sphinx-build -W --keep-going -b html docs docs/_build/html  
 `uv run pytest` also enforces test coverage >= 95% (`fail_under` in
 `[tool.coverage.report]`).
 The docs build runs in its own workflow (`.github/workflows/docs.yml`), which
-uploads the HTML as a `docs-html` artifact; the site is not deployed. Pages live
+publishes the site to GitHub Pages on pushes to `main`. Pages live
 in `docs/` (MyST Markdown, plus `api.rst` for autodoc): keep `usage.md` in step
 with the README when a feature changes.
 
