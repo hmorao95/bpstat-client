@@ -1,12 +1,14 @@
 # bpstat-client
 
 [![Tests](https://github.com/hmorao95/bpstat-client/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/bpstat-client/actions/workflows/ci.yml)
+[![Docs](https://github.com/hmorao95/bpstat-client/actions/workflows/docs.yml/badge.svg)](https://github.com/hmorao95/bpstat-client/actions/workflows/docs.yml)
 [![PyPI](https://img.shields.io/pypi/v/bpstat-client.svg)](https://pypi.org/project/bpstat-client/)
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![Checked with mypy](https://img.shields.io/badge/mypy-checked-2a6db2.svg)](https://mypy-lang.org/)
 [![pre-commit](https://img.shields.io/badge/pre--commit-enabled-brightgreen?logo=pre-commit)](https://github.com/pre-commit/pre-commit)
+[![zizmor](https://img.shields.io/badge/%F0%9F%8C%88-zizmor-white?labelColor=white)](https://zizmor.sh/)
 ![Keep a Changelog](https://img.shields.io/badge/changelog-Keep%20a%20Changelog-orange.svg)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)
 
@@ -356,6 +358,54 @@ locally with `uv run --group docs sphinx-build docs docs/_build/html`, then open
 `docs/_build/html/index.html`. CI (`.github/workflows/docs.yml`) builds it on
 every push and pull request, with warnings treated as errors, and keeps the
 HTML as a downloadable `docs-html` artifact of the run; the site is not deployed.
+
+## Layout
+
+<!-- docs-layout-start -->
+
+The package follows the [layout shared by every wrapkit-based
+wrapper](https://github.com/hmorao95/wrapkit#wrapper-layout): `client.py` is
+the only module that makes HTTP requests and `cli.py` holds the command line
+and its entry point `bpstat.cli:cli`.
+
+```text
+src/bpstat/
+  __init__.py         A typed Python wrapper for the Banco de Portugal BPstat
+                      statistics API.
+  __main__.py         Run the `bpstat` command line with `python -m bpstat`.
+  cli.py              Command-line interface for the `bpstat` package, powered
+                      by python-fire.
+  client.py           HTTP client for the Banco de Portugal BPstat data API.
+  exceptions.py       Exception types raised by the `bpstat` package.
+  jsonstat.py         Parsing helpers for the JSON-stat 2.0 payloads returned
+                      by BPstat.
+  models.py           Typed data models for BPstat API resources.
+tests/
+  __init__.py         Test suite for the bpstat package.
+  conftest.py         Shared pytest fixtures and sample payloads for the bpstat
+                      test-suite.
+  test_cli.py         Tests for the fire-powered `bpstat` CLI in `bpstat.cli`.
+  test_client.py      Tests for `bpstat.BPStatClient` using mocked HTTP
+                      responses.
+  test_exceptions.py  Tests for the exception types in `bpstat.exceptions`.
+  test_features.py    Tests for date filtering, wide pivot, exports, and
+                      response caching.
+  test_jsonstat.py    Tests for the JSON-stat 2.0 parser in `bpstat.jsonstat`.
+  test_logging.py     Tests for the library's logging and the CLI's
+                      `--log-level` / `--log-file`.
+  test_metadata.py    Packaging metadata checks: versions agree and the package
+                      ships typed.
+  test_models.py      Tests for the typed data models in `bpstat.models`.
+  test_rate_limit.py  Tests for the request limit: one shared throttle gates
+                      every request.
+  test_tidy_io.py     Tests for the tidy shape, polars output, Parquet export
+                      and tidy updates.
+  test_update.py      Tests for incremental extraction via
+                      `BPStatClient.update_observations`.
+docs/                 Sphinx site.
+```
+
+<!-- docs-layout-end -->
 
 ## Development
 
