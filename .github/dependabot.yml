@@ -7,6 +7,10 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    # Wait a week after a release before proposing it, so a broken or
+    # compromised release has time to be pulled first.
+    cooldown:
+      default-days: 7
     groups:
       python:
         patterns: ["*"]
@@ -14,6 +18,10 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    # Wait a week after a release before proposing it, so a broken or
+    # compromised release has time to be pulled first.
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns: ["*"]
