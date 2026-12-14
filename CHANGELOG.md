@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-14
+
 ### Security
 
 - `BPStatClient.to_excel` and `bpstat to-excel` write text that starts with
@@ -357,7 +359,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Test suite (48 tests) with mocked HTTP, and a GitHub Actions CI workflow
   running ruff, mypy, and pytest across Python 3.10–3.12.
 
-[Unreleased]: https://github.com/hmorao95/bpstat-client/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/hmorao95/bpstat-client/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/hmorao95/bpstat-client/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/hmorao95/bpstat-client/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/hmorao95/bpstat-client/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/hmorao95/bpstat-client/compare/v0.5.2...v0.6.0
