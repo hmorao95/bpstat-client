@@ -491,7 +491,7 @@ class BPStatClient:
             wide=wide,
             tidy=tidy,
         )
-        frame.to_excel(path, index=False)
+        _write_excel(frame, path)
         _log.info("Wrote %d rows to %s", len(frame), path)
         return len(frame)
 
@@ -805,6 +805,29 @@ class BPStatClient:
             len(ids),
         )
         return fresh
+
+
+def _write_excel(frame: pd.DataFrame, path: str | Path) -> None:
+    """Write ``frame`` to an ``.xlsx`` workbook, with formulas kept as text.
+
+    The data comes from a third-party API, and openpyxl (like xlsxwriter, which
+    pandas would pick instead when it is installed) stores any text starting
+    with ``=`` as a live formula, so a label such as ``=HYPERLINK(...)`` would
+    run when the file is opened. The engine is fixed to openpyxl and every cell
+    it marked as a formula, header row included, is turned back into the text
+    it came from. This keeps pandas' default sheet name, ``Sheet1``, which
+    :func:`wrapkit.io.write_frame` (sheet ``data``) would change.
+
+    Args:
+        frame: The observations to write, without the index.
+        path: Destination ``.xlsx`` path.
+    """
+    with pd.ExcelWriter(path, engine="openpyxl") as writer:
+        frame.to_excel(writer, index=False, sheet_name="Sheet1")
+        for row in writer.sheets["Sheet1"].iter_rows():
+            for cell in row:
+                if cell.data_type == "f":
+                    cell.data_type = "s"
 
 
 def _load_existing(

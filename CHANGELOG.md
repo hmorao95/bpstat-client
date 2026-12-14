@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- `BPStatClient.to_excel` and `bpstat to-excel` write text that starts with
+  `=`, in a cell or a column header, as text rather than as a live formula, so
+  a value such as `=HYPERLINK(...)` in the API's data cannot run when the
+  workbook is opened. The workbook always uses the openpyxl engine; the sheet
+  name (`Sheet1`), the columns and the missing index are unchanged.
+- An unexpected error in the `bpstat` command (one that is not an API,
+  network, argument or file error) now prints its traceback with the secrets
+  registered on the `bpstat` logger's `wrapkit.log.RedactFilter` masked, and
+  exits 1 as before. `main()` now runs the CLI through `wrapkit.cli.run`;
+  its return value, the `Error: ...` line and the exit codes are unchanged.
+- Requires `wrapkit>=0.5,<0.6` (was `>=0.4,<0.5`), which also masks
+  secrets logged on child loggers. `fire` is no longer a direct dependency; it
+  comes with wrapkit.
+
 ## [0.8.0] - 2026-12-12
 
 ### Changed

@@ -31,15 +31,17 @@ Layout:
   for provenance and is excluded from ruff.
 
 Shared plumbing comes from [`wrapkit`](https://github.com/hmorao95/wrapkit),
-from PyPI (`wrapkit>=0.4,<0.5` in `pyproject.toml`): the package logger, CLI logging and the
-plain log-file formatter, the CLI's text and boolean-flag helpers, the tidy
+from PyPI (`wrapkit>=0.5,<0.6` in `pyproject.toml`): the package logger, CLI logging and the
+plain log-file formatter, the CLI runner (`main()` calls `wrapkit.cli.run`,
+which returns the subcommand's value and masks secrets in error output), the
+CLI's text and boolean-flag helpers, the tidy
 shape's column order/dtypes/sort, polars conversion and CSV/Parquet writing. Fix
 shared bugs there, release it to PyPI, then raise the bound
-here. These stay here:
-`main()` calls Fire itself (wrapkit's `run()` returns `None`, and callers and
-tests use the subcommand's return value); the inclusive end-of-period
-date filter and the period-start rule; Excel export (pandas' default sheet
-name); and the incremental helpers (per-series strictly-newer cutoff).
+here. These stay here: the inclusive end-of-period
+date filter and the period-start rule; Excel export (`_write_excel` in
+`client.py`, which keeps pandas' default sheet name and writes text starting
+with `=` as text, as `wrapkit.io.write_frame` does); and the incremental
+helpers (per-series strictly-newer cutoff).
 
 ## Setup
 
@@ -119,7 +121,8 @@ codespell back to the versions in `uv.lock` if it moved them past those.
 - **Secrets**: none are needed today. If credentials are ever required, read them
   from environment variables; never commit, log or cache them.
 - **Line length**: formatter targets 88; `E501` allows up to 150.
-- **Imports**: fire is imported lazily inside `main()` on purpose.
+- **Imports**: fire is loaded only when the CLI runs (`wrapkit.cli.run`
+  imports it), so importing the library does not load it.
 
 ## Writing for human readers
 

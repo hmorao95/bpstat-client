@@ -20,13 +20,12 @@ classifiers = [
 dependencies = [
     "requests>=2.31.0",
     "pandas>=2.2.2",
-    # Imported directly by main() (whose return value callers use); wrapkit
-    # also depends on it.
-    "fire>=0.6.0",
     "openpyxl>=3.1.0",
     "pyarrow>=15.0",
     # Shared plumbing of these wrappers (CLI, frames, writers and HTTP helpers).
-    "wrapkit>=0.4,<0.5",
+    # 0.4.1 masks secrets in unexpected CLI errors and returns the command's
+    # value from wrapkit.cli.run; 0.5 is the current minor.
+    "wrapkit>=0.5,<0.6",
 ]
 
 [project.urls]
@@ -92,7 +91,8 @@ only-include = ["src", "README.md", "LICENSE", "CHANGELOG.md", "CITATION.cff", "
 [tool.deptry.per_rule_ignores]
 # openpyxl and pyarrow are used at runtime by pandas (Excel and Parquet
 # export), not imported directly. The polars extra is imported by wrapkit
-# (colorlog also comes with wrapkit).
+# (fire, which runs the CLI through wrapkit.cli.run, and colorlog also come
+# with wrapkit).
 DEP002 = ["openpyxl", "pyarrow", "polars"]
 
 # --------------------------------------------------------------------------- #
@@ -198,7 +198,7 @@ select = [
 ]
 ignore = [
     "multi-line-summary-first-line",   # Multi-line docstring summary should start at the first line
-    "import-outside-top-level",# fire is imported inside main() on purpose
+    "import-outside-top-level",# some tests import inside the test on purpose
     "boolean-type-hint-positional-argument", # Boolean-typed positional argument in function definition
     "boolean-default-value-positional-argument", # Boolean default positional argument in function definition
     "missing-trailing-comma", # conflict with using ruff-format
