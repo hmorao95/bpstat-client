@@ -36,11 +36,10 @@ Examples:
 
 from __future__ import annotations
 
-import sys
 from typing import Any
 
 import requests
-from wrapkit.cli import as_text, bind_bool_flags
+from wrapkit.cli import as_text, run
 from wrapkit.log import LOG_LEVELS, PlainFormatter, configure_logging, package_logger
 
 from bpstat.client import DEFAULT_LOOKBACK_DAYS, BPStatClient
@@ -420,33 +419,29 @@ def main(argv: list[str] | None = None) -> Any:
     The ``bpstat`` console script calls :func:`cli` instead, which drops this
     return value so a successful command exits 0.
 
+    Errors end the run with :class:`SystemExit` code 1, raised by
+    :func:`wrapkit.cli.run`. An expected error (API failure, network failure,
+    unknown series, invalid arguments, an output path that cannot be written)
+    prints a concise ``Error: ...`` line; any other error prints its traceback.
+    Both are masked by the :class:`~wrapkit.log.RedactFilter` instances on the
+    ``bpstat`` logger, and the traceback also goes to the log at DEBUG (shown
+    with ``--log-level DEBUG`` and always written to ``--log-file``).
+
     Args:
         argv: Optional argument list; defaults to ``sys.argv`` when ``None``.
             Passing a list lets tests drive the CLI without touching argv.
 
     Returns:
         Whatever the invoked subcommand returns (also printed by Fire).
-
-    Raises:
-        SystemExit: With code 1 after printing a concise message for an expected
-            error (API failure, network failure, unknown series, invalid
-            arguments, an output path that cannot be written).
     """
-    # Not wrapkit's run(): that returns None, and callers (and the tests) use
-    # the subcommand's return value.
-    import fire  # Imported lazily so importing the library does not load Fire.
-
-    args = list(sys.argv[1:] if argv is None else argv)
-    try:
-        return fire.Fire(
-            BPStatCLI, command=bind_bool_flags(args, _BOOL_FLAGS), name="bpstat"
-        )
-    except (BPStatError, ValueError, requests.RequestException, OSError) as exc:
-        # The traceback still goes to the log (shown with --log-level DEBUG and
-        # always written to --log-file).
-        _log.debug("Command failed", exc_info=True)
-        print(f"Error: {exc}", file=sys.stderr)  # ruff: ignore[print] - CLI error output
-        raise SystemExit(1) from exc
+    return run(
+        BPStatCLI,
+        name="bpstat",
+        logger=_log,
+        expected=(BPStatError, ValueError, requests.RequestException, OSError),
+        argv=argv,
+        bool_flags=_BOOL_FLAGS,
+    )
 
 
 def cli() -> None:
@@ -455,7 +450,7 @@ def cli() -> None:
     The generated console script calls ``sys.exit(cli())``. Passing
     :func:`main`'s return value there would make Python print it to stderr a
     second time and exit with status 1 on every successful command, so this
-    wrapper returns ``None``. Expected errors still exit 1 (``main`` raises
+    wrapper returns ``None``. Errors still exit 1 (``main`` raises
     :class:`SystemExit`).
     """
     main()

@@ -8,6 +8,7 @@ from typing import cast
 import pandas as pd
 import pytest
 import responses
+from openpyxl import load_workbook
 
 from bpstat import BPStatClient
 
@@ -131,6 +132,29 @@ def test_to_excel(base_url, series_meta, jsonstat_payload, tmp_path):
     assert rows == 2
     assert out.exists()
     assert len(pd.read_excel(out)) == 2
+
+
+def test_to_excel_writes_formulas_as_text(monkeypatch, tmp_path):
+    """Text starting with ``=``, in a cell or a header, is stored as text.
+
+    The sheet keeps pandas' default name and the index stays out.
+    """
+    payload = '=HYPERLINK("http://x","y")'
+    frame = pd.DataFrame({"=1+1": [payload], "value": [1.5]})
+    monkeypatch.setattr(
+        BPStatClient, "get_observations", lambda self, *args, **kwargs: frame
+    )
+    out = tmp_path / "vat.xlsx"
+
+    rows = BPStatClient().to_excel(out, 88877)
+
+    assert rows == 1
+    sheet = load_workbook(out)["Sheet1"]
+    header, cell = sheet["A1"], sheet["A2"]
+    assert (header.value, header.data_type) == ("=1+1", "s")
+    assert (cell.value, cell.data_type) == (payload, "s")
+    assert sheet["B1"].value == "value"
+    assert sheet.max_column == 2
 
 
 @responses.activate

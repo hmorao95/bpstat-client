@@ -7,13 +7,18 @@ URLs rather than on Fire's stdout formatting.
 
 from __future__ import annotations
 
+import logging
+
 import pandas as pd
 import pytest
 import requests
 import responses
+from openpyxl import load_workbook
+from wrapkit.log import RedactFilter
 
 from bpstat import cli
 from bpstat.cli import main
+from bpstat.client import BPStatClient
 
 
 @responses.activate
@@ -341,3 +346,48 @@ def test_python_m_runs_the_cli():
     from bpstat import __main__ as entry
 
     assert entry.cli is cli.cli
+
+
+def test_cli_to_excel_writes_formulas_as_text(monkeypatch, tmp_path):
+    """``to-excel`` stores text starting with ``=``, header included, as text."""
+    payload = '=HYPERLINK("http://x","y")'
+    frame = pd.DataFrame({"=1+1": [payload], "value": [1.5]})
+    monkeypatch.setattr(
+        BPStatClient, "get_observations", lambda self, *args, **kwargs: frame
+    )
+    out = tmp_path / "vat.xlsx"
+
+    result = main(["to-excel", str(out), "88877"])
+
+    assert result == f"Wrote 1 rows to {out}"
+    sheet = load_workbook(out)["Sheet1"]
+    header, cell = sheet["A1"], sheet["A2"]
+    assert (header.value, header.data_type) == ("=1+1", "s")
+    assert (cell.value, cell.data_type) == (payload, "s")
+
+
+def test_cli_unexpected_error_is_masked(monkeypatch, capsys):
+    """An unexpected error exits 1 with its traceback, registered secrets masked."""
+    hidden = "s3cr3t-token-value"  # registered below, so it must never be printed
+    redact = RedactFilter()
+    redact.register(hidden)
+
+    def boom(self):
+        """Fail the way no expected error does, quoting the registered value."""
+        msg = f"lost the connection to https://x/?token={hidden}"
+        raise RuntimeError(msg)
+
+    monkeypatch.setattr(BPStatClient, "get_domains", boom)
+    log = logging.getLogger("bpstat")
+    log.addFilter(redact)
+    try:
+        with pytest.raises(SystemExit) as info:
+            main(["domains"])
+    finally:
+        log.removeFilter(redact)
+
+    assert info.value.code == 1
+    err = capsys.readouterr().err
+    assert "Traceback" in err
+    assert "RuntimeError: lost the connection to https://x/?token=***" in err
+    assert hidden not in err
