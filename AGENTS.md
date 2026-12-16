@@ -31,7 +31,7 @@ Layout:
   for provenance and is excluded from ruff.
 
 Shared plumbing comes from [`wrapkit`](https://github.com/hmorao95/wrapkit),
-from PyPI (`wrapkit>=0.5,<0.6` in `pyproject.toml`): the package logger, CLI logging and the
+from PyPI (`wrapkit>=0.6,<0.7` in `pyproject.toml`): the package logger, CLI logging and the
 plain log-file formatter, the CLI runner (`main()` calls `wrapkit.cli.run`,
 which returns the subcommand's value and masks secrets in error output), the
 CLI's text and boolean-flag helpers, the tidy
