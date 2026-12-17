@@ -7,18 +7,15 @@ individual tests can mutate them freely without leaking state into one another.
 from __future__ import annotations
 
 import copy
-import logging
-import time
-from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import pytest
-import wrapkit.http
+from wrapkit.testing import cli_logger_fixture
 
 from bpstat.cli import _CLI_HANDLER_FLAG
 
-if TYPE_CHECKING:
-    from collections.abc import Iterator
+# wrapkit's fixtures: fresh throttles, recorded sleeps, CLI logger reset.
+pytest_plugins = ["wrapkit.testing"]
 
 # Root URL every mocked ``responses`` route is registered against.
 BASE = "https://bpstat.bportugal.pt/data/v1"
@@ -86,36 +83,21 @@ def jsonstat_payload() -> dict[str, Any]:
     return copy.deepcopy(_JSONSTAT)
 
 
-@pytest.fixture(autouse=True)
-def _reset_package_logger() -> Iterator[None]:
-    """Undo any CLI logging setup a test made, so tests stay independent.
-
-    The CLI attaches handlers to the ``bpstat`` logger; left in place, they would
-    keep writing to an earlier test's captured stderr.
-    """
-    yield
-    log = logging.getLogger("bpstat")
-    for handler in list(log.handlers):
-        if getattr(handler, _CLI_HANDLER_FLAG, False):
-            log.removeHandler(handler)
-            handler.close()
-    log.setLevel(logging.NOTSET)
+# Undo any CLI logging setup a test made, so tests stay independent: the CLI
+# attaches handlers to the ``bpstat`` logger; left in place, they would keep
+# writing to an earlier test's captured stderr.
+_reset_package_logger = cli_logger_fixture("bpstat", _CLI_HANDLER_FLAG)
 
 
 @pytest.fixture(autouse=True)
-def sleeps(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+def sleeps(wrapkit_fresh_throttles: None, wrapkit_sleeps: list[float]) -> list[float]:
     """Record wrapkit's throttle and retry sleeps instead of sleeping.
 
     The throttle's request history is shared per host across clients, so it
-    is also cleared, letting each test start with a fresh budget.
+    is also cleared, letting each test start with a fresh budget. The clock
+    moves only by the recorded sleeps.
 
     Returns:
         The seconds each sleep asked for, in order.
     """
-    recorded: list[float] = []
-    fake_time = SimpleNamespace(
-        sleep=recorded.append, monotonic=time.monotonic, time=time.time
-    )
-    monkeypatch.setattr(wrapkit.http, "time", fake_time)
-    monkeypatch.setattr(wrapkit.http, "_SHARED", {})
-    return recorded
+    return wrapkit_sleeps
