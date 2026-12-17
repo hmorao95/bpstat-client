@@ -7,29 +7,28 @@ under ``https://bpstat.bportugal.pt/data/v1`` and returns typed models or tidy
 
 from __future__ import annotations
 
-import time
 import unicodedata
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, cast, overload
+from typing import TYPE_CHECKING, Any, Literal, cast, overload, override
 from urllib.parse import urlencode, urlsplit
 
 import pandas as pd
-import requests
+from wrapkit.client import BaseClient
 from wrapkit.frames import as_polars, empty_tidy, tidy_frame
-from wrapkit.http import RateLimit, RetryPolicy, Throttle, get_with_retries
+from wrapkit.http import RateLimit, RetryPolicy
 from wrapkit.incremental import select_new, upsert
 from wrapkit.io import write_frame
 from wrapkit.log import package_logger
 
-from bpstat.exceptions import BPStatHTTPError, SeriesNotFoundError
+from bpstat.exceptions import BPStatError, BPStatHTTPError, SeriesNotFoundError
 from bpstat.jsonstat import jsonstat_to_dataframe
 from bpstat.models import Dataset, Domain, Series
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
-    from typing import Self
 
     import polars as pl
+    import requests
 
 DEFAULT_BASE_URL = "https://bpstat.bportugal.pt/data/v1"
 DEFAULT_TIMEOUT = 30.0
@@ -66,7 +65,7 @@ RETRY_POLICY = RetryPolicy()
 _log = package_logger("bpstat")
 
 
-class BPStatClient:
+class BPStatClient(BaseClient):
     """A thin, typed wrapper over the BPstat REST API.
 
     Example:
@@ -81,6 +80,20 @@ class BPStatClient:
         with BPStatClient() as client:
             frame = client.get_observations([88877, 88878])
     """
+
+    distribution = "bpstat-client"
+    project_url = "https://github.com/hmorao95/bpstat-client"
+    default_base_url = DEFAULT_BASE_URL
+    default_timeout = DEFAULT_TIMEOUT
+    rate_limit = RATE_LIMIT
+    retry_policy = RETRY_POLICY
+    logger = _log
+    error_class = BPStatError
+    # Answers are decoded as requests decides (JSON by its own detection).
+    response_encoding = None
+    # A caller's session keeps its own User-Agent; the client's is sent only
+    # instead of requests' stock one.
+    force_user_agent = False
 
     def __init__(
         self,
@@ -107,37 +120,76 @@ class BPStatClient:
             RateLimitError: If ``requests_per_second`` is faster than
                 :data:`RATE_LIMIT` (``wrapkit.http.RateLimitError``).
         """  # ruff: ignore[docstring-extraneous-exception] - RateLimitError propagates from wrapkit Throttle
-        # Strip a trailing slash so path joins never produce a double slash.
-        self.base_url = base_url.rstrip("/")
         self.lang = lang
-        self.timeout = timeout
-        # Reuse the caller's session when given (enables shared pools/retries);
-        # otherwise create one we own and are responsible for closing.
-        self._session = session or requests.Session()
-        self._owns_session = session is None
-        # One throttle per host, shared by every client in the process, gates
-        # every network request (retries included).
-        self._throttle = Throttle(
-            requests_per_second,
-            _log,
-            limit=RATE_LIMIT,
-            key=urlsplit(self.base_url).netloc or self.base_url,
+        # BaseClient owns the session (closed by close() and ``with`` when it
+        # created it), the User-Agent, the timeout, the retries and the
+        # throttle: one per host, shared by every client in the process,
+        # gating every network request (retries included). It is given no
+        # cache folder: every call goes to the API.
+        super().__init__(
+            # Strip a trailing slash so path joins never produce a double slash.
+            base_url=base_url.rstrip("/"),
+            timeout=timeout,
+            session=session,
+            requests_per_second=requests_per_second,
         )
 
-    def __enter__(self) -> Self:
-        """Return ``self`` for use in a ``with`` block."""
-        return self
+    @override
+    def _repr_fields(self) -> dict[str, object]:
+        """Show the language and the timeout in ``repr``.
 
-    def __exit__(self, *_exc: object) -> None:
-        """Close the session on context-manager exit."""
-        self.close()
+        Returns:
+            ``lang``, then BaseClient's fields (``timeout``).
+        """
+        return {"lang": self.lang, **super()._repr_fields()}
 
-    def close(self) -> None:
-        """Close the underlying HTTP session if this client created it."""
-        if self._owns_session:
-            self._session.close()
+    @override
+    def _throttle_key(self) -> str | None:
+        """Share the request budget by the base URL's host and port.
+
+        Returns:
+            The base URL's network location, or the base URL itself when it
+            has none.
+        """
+        return urlsplit(self.base_url).netloc or self.base_url
 
     # -- low-level ---------------------------------------------------------
+
+    @override
+    def _announce(
+        self,
+        method: str,
+        label: str,
+        pairs: list[tuple[str, Any]],
+        body: object = None,
+    ) -> None:
+        """Log a request at DEBUG with its query URL-encoded, as it is sent.
+
+        Args:
+            method: The HTTP method.
+            label: The path, as the caller gave it.
+            pairs: The query parameters, ``lang`` first (the API is keyless).
+            body: Always ``None``: every request is a GET.
+        """
+        del body
+        self.logger.debug("%s %s %s", method, label, urlencode(pairs))
+
+    @override
+    def _check(self, resp: requests.Response, label: str) -> None:
+        """Turn an error status into the package's exception.
+
+        Args:
+            resp: The answer.
+            label: The path.
+
+        Raises:
+            BPStatHTTPError: If the response status is not a success code.
+        """
+        del label
+        if not resp.ok:
+            # Keep a short slice of the body (full HTML error pages would be
+            # noise).
+            raise BPStatHTTPError(resp.status_code, resp.url, resp.text[:200])
 
     def _get(self, path: str, params: dict[str, Any] | None = None) -> Any:
         """Perform a GET request and return the decoded JSON body.
@@ -151,38 +203,11 @@ class BPStatClient:
 
         Raises:
             BPStatHTTPError: If the response status is not a success code.
-        """
-        # lstrip so an accidental leading slash on `path` doesn't double up.
-        url = f"{self.base_url}/{path.lstrip('/')}"
+        """  # ruff: ignore[docstring-extraneous-exception] - raised by _check
         # `lang` is sent on every request; caller params can override/extend it.
         query = {"lang": self.lang, **(params or {})}
-
-        _log.debug("GET %s %s", path, urlencode(query))
-        started = time.monotonic()
-        response = get_with_retries(
-            self._session,
-            url,
-            policy=RETRY_POLICY,
-            throttle=self._throttle,
-            logger=_log,
-            label=path,
-            params=query,
-            timeout=self.timeout,
-        )
-        _log.debug(
-            "HTTP %s for %s in %.2fs",
-            response.status_code,
-            path,
-            time.monotonic() - started,
-        )
-        if not response.ok:
-            # Wrap transport-level failures in our own type, keeping a short
-            # slice of the body (full HTML error pages would be noise).
-            raise BPStatHTTPError(
-                response.status_code, response.url, response.text[:200]
-            )
         # Every call goes to the API; no answer is stored on disk.
-        return response.json()
+        return self._send("GET", path, params=query, label=path).json()
 
     # -- discovery ---------------------------------------------------------
 

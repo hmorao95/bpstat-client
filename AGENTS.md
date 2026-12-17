@@ -16,7 +16,9 @@ python-fire CLI. There is no response cache.
 Layout:
 
 - `src/bpstat/`: the package.
-  - `client.py`: `BPStatClient`, the whole HTTP and data layer.
+  - `client.py`: `BPStatClient`, a subclass of wrapkit's `BaseClient` (which
+    brings the session, `close` and `with`, the User-Agent, the timeout, the
+    retries and the throttle), the whole HTTP and data layer.
   - `jsonstat.py`: the JSON-stat 2.0 parser (`jsonstat_to_dataframe`).
   - `models.py`: frozen dataclasses `Domain`, `Dataset`, `Series`.
   - `exceptions.py`: `BPStatError` and its subclasses.
@@ -31,7 +33,8 @@ Layout:
   for provenance and is excluded from ruff.
 
 Shared plumbing comes from [`wrapkit`](https://github.com/hmorao95/wrapkit),
-from PyPI (`wrapkit>=0.7,<0.8` in `pyproject.toml`): the package logger, CLI logging and the
+from PyPI (`wrapkit>=0.7,<0.8` in `pyproject.toml`): the client base class
+(`wrapkit.client.BaseClient`), the package logger, CLI logging and the
 plain log-file formatter, the CLI runner (`main()` calls `wrapkit.cli.run`,
 which returns the subcommand's value and masks secrets in error output), the
 CLI's text and boolean-flag helpers, the tidy
@@ -113,9 +116,16 @@ codespell back to the versions in `uv.lock` if it moved them past those.
 - **Exceptions**: assign the message to a `msg` variable, then `raise` (ruff
   `EM`). Package errors derive from `BPStatError`.
 - **HTTP**: every request goes through the single `BPStatClient._get` choke
-  point, which adds `lang` and turns non-success
-  responses into `BPStatHTTPError`. Tests stub HTTP with `responses`; never hit
-  the network in tests.
+  point, which adds `lang` and calls `BaseClient._send`: the shared throttle
+  (`RATE_LIMIT`, keyed by the base URL's host and port, `_throttle_key`),
+  retries with `RETRY_POLICY`, and the User-Agent, added only when the
+  session has none or requests' stock one (`force_user_agent = False`).
+  `_check` turns non-success responses into `BPStatHTTPError`; `_announce`
+  logs the query URL-encoded, as it is sent. Tests stub HTTP with
+  `responses`; never hit the network in tests. `tests/conftest.py` loads
+  `wrapkit.testing`: its `wrapkit_sleeps` and `wrapkit_fresh_throttles`
+  fixtures back the autouse `sleeps` fixture, and `cli_logger_fixture` undoes
+  CLI logging setup.
 - **No caching**: the client never stores API answers on disk (provider terms
   restrict storing their content); do not add a response cache back.
 - **Secrets**: none are needed today. If credentials are ever required, read them

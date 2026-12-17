@@ -247,3 +247,42 @@ def test_base_url_trailing_slash_is_normalised():
     assert "//domains" not in str(responses.calls[0].request.url).replace(
         "https://", ""
     )
+
+
+def test_repr_shows_language_and_timeout():
+    """``repr`` names the language and the timeout."""
+    with BPStatClient(lang="PT", timeout=5) as client:
+        assert repr(client) == "BPStatClient(lang='PT', timeout=5)"
+
+
+def test_throttle_is_shared_by_host_and_port():
+    """Clients of one host share a budget; the port is part of the host."""
+    with BPStatClient() as client:
+        assert client._throttle_key() == "bpstat.bportugal.pt"
+    with BPStatClient(base_url="http://localhost:8080/api/") as local:
+        assert local.base_url == "http://localhost:8080/api"
+        assert local._throttle_key() == "localhost:8080"
+
+
+@responses.activate
+def test_user_agent_of_a_callers_session_is_kept(base_url):
+    """A caller's own User-Agent is kept; requests' stock one is replaced."""
+    responses.get(f"{base_url}/domains/", json=[])
+    responses.get(f"{base_url}/domains/", json=[])
+    session = requests.Session()
+    session.headers["User-Agent"] = "custom/1.0"
+    BPStatClient(session=session).get_domains()
+    BPStatClient().get_domains()
+    assert responses.calls[0].request.headers["User-Agent"] == "custom/1.0"
+    agent = responses.calls[1].request.headers["User-Agent"]
+    assert agent.startswith("Mozilla/5.0 (compatible; bpstat-client/")
+
+
+@responses.activate
+def test_connection_error_keeps_its_type(base_url):
+    """A dropped connection, once retries are spent, keeps its requests type."""
+    for _ in range(5):
+        responses.get(f"{base_url}/domains/", body=requests.ConnectionError("down"))
+    with pytest.raises(requests.ConnectionError, match="down"):
+        BPStatClient().get_domains()
+    assert len(responses.calls) == 5

@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `BPStatClient` is built on wrapkit's `BaseClient` (`wrapkit.client`),
+  which now provides the session handling (`close`, `with`), the User-Agent,
+  the timeout, the retries and the throttle. No cache folder is passed:
+  every call still goes to the API. The constructor, methods, return values,
+  exceptions and their messages, the limit, the request log line and the CLI
+  are unchanged. Small differences:
+  - requests now carry the wrappers' User-Agent
+    (`Mozilla/5.0 (compatible; bpstat-client/<version>; +<project URL>)`)
+    instead of requests' stock one; a caller's session that sets its own
+    keeps it;
+  - `repr(client)` reads `BPStatClient(lang='EN', timeout=30.0)`;
+  - the client gains a `session` property and `user_agent` and `retries`
+    attributes;
+  - `base_url=""` falls back to the default URL;
+  - the DEBUG line `HTTP <status> for <path> in <seconds>s` comes once per
+    attempt, from wrapkit, and no longer a second time from the client after
+    the last attempt (whose timing included retries and waits);
+  - a connection error is re-raised as the same `requests` exception type,
+    without the original chained to it.
 - Require wrapkit 0.7 (`wrapkit>=0.7,<0.8`).
 - Require wrapkit 0.6 (`wrapkit>=0.6,<0.7`), whose `write_frame`
   refuses Excel output to a `.xls` name instead of writing an `.xlsx`
