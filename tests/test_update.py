@@ -1,16 +1,17 @@
-"""Tests for incremental extraction via ``BPStatClient.update_observations``."""
+"""This module tests incremental extraction via ``BPStatClient.update_observations``."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import pandas as pd
-import pytest
-import responses
+import pandas as pd  # For the stored frames
+import pytest  # For raises
+import responses  # For mocking the HTTP API
 
-from bpstat import BPStatClient
+from bpstat import BPStatClient  # For the client under test
 
 
 def _existing(series_id: int, last_date: str, value: float) -> pd.DataFrame:
-    """Build a one-row 'already extracted' frame for a series.
+    """
+    This function builds a one-row 'already extracted' frame for a series.
 
     Args:
         series_id: The series the row belongs to.
@@ -33,14 +34,14 @@ def _existing(series_id: int, last_date: str, value: float) -> pd.DataFrame:
 
 
 def _mock_series_and_cube(base_url, series_meta, jsonstat_payload):
-    """Register the two routes ``get_observations`` needs for one series."""
+    """This function registers the two routes ``get_observations`` needs for one series."""
     responses.get(f"{base_url}/series/", json=[series_meta])
     responses.get(f"{base_url}/domains/10/datasets/abc123/", json=jsonstat_payload)
 
 
 @responses.activate
 def test_first_run_extracts_everything(base_url, series_meta, jsonstat_payload):
-    """With no existing data, the full series is extracted."""
+    """This function checks that with no existing data, the full series is extracted."""
     _mock_series_and_cube(base_url, series_meta, jsonstat_payload)
 
     frame = BPStatClient().update_observations(None, [88877])
@@ -51,7 +52,7 @@ def test_first_run_extracts_everything(base_url, series_meta, jsonstat_payload):
 
 @responses.activate
 def test_only_newer_rows_are_added(base_url, series_meta, jsonstat_payload):
-    """Rows at or before the stored max date are not re-added."""
+    """This function checks that rows at or before the stored max date are not re-added."""
     _mock_series_and_cube(base_url, series_meta, jsonstat_payload)
     existing = _existing(88877, "2020-01-01", 100.0)  # cube's first date
 
@@ -65,7 +66,7 @@ def test_only_newer_rows_are_added(base_url, series_meta, jsonstat_payload):
 
 @responses.activate
 def test_combined_output_is_sorted(base_url, series_meta, jsonstat_payload):
-    """The default (non ``new_only``) result appends and sorts by date."""
+    """This function checks that the default (non ``new_only``) result appends and sorts by date."""
     _mock_series_and_cube(base_url, series_meta, jsonstat_payload)
     existing = _existing(88877, "2020-01-01", 100.0)
 
@@ -80,7 +81,7 @@ def test_combined_output_is_sorted(base_url, series_meta, jsonstat_payload):
 
 @responses.activate
 def test_series_ids_inferred_from_existing(base_url, series_meta, jsonstat_payload):
-    """When ``series_ids`` is omitted, ids come from the existing frame."""
+    """This function checks that when ``series_ids`` is omitted, ids come from the existing frame."""
     _mock_series_and_cube(base_url, series_meta, jsonstat_payload)
     existing = _existing(88877, "2020-01-01", 100.0)
 
@@ -92,7 +93,7 @@ def test_series_ids_inferred_from_existing(base_url, series_meta, jsonstat_paylo
 
 @responses.activate
 def test_up_to_date_returns_no_new_rows(base_url, series_meta, jsonstat_payload):
-    """If the stored max already covers the cube, nothing new is returned."""
+    """This function checks that if the stored max already covers the cube, nothing new is returned."""
     _mock_series_and_cube(base_url, series_meta, jsonstat_payload)
     existing = _existing(88877, "2020-02-01", 200.0)  # already the latest
 
@@ -103,7 +104,7 @@ def test_up_to_date_returns_no_new_rows(base_url, series_meta, jsonstat_payload)
 
 @responses.activate
 def test_new_series_extracted_in_full(base_url, series_meta, jsonstat_payload):
-    """A requested id absent from existing data is extracted in full."""
+    """This function checks that a requested id absent from existing data is extracted in full."""
     _mock_series_and_cube(base_url, series_meta, jsonstat_payload)
     # Existing data is for a *different* series, so 88877 has no cutoff.
     existing = _existing(99999, "2020-01-01", 5.0)
@@ -116,7 +117,7 @@ def test_new_series_extracted_in_full(base_url, series_meta, jsonstat_payload):
 
 @responses.activate
 def test_reads_existing_from_csv(base_url, series_meta, jsonstat_payload, tmp_path):
-    """A CSV path is loaded and its dates are parsed for the cutoff."""
+    """This function checks that a CSV path is loaded and its dates are parsed for the cutoff."""
     _mock_series_and_cube(base_url, series_meta, jsonstat_payload)
     csv_path = tmp_path / "existing.csv"
     _existing(88877, "2020-01-01", 100.0).to_csv(csv_path, index=False)
@@ -128,13 +129,13 @@ def test_reads_existing_from_csv(base_url, series_meta, jsonstat_payload, tmp_pa
 
 
 def test_no_series_to_update_raises():
-    """Empty existing data with no ``series_ids`` is an error."""
+    """This function checks that empty existing data with no ``series_ids`` is an error."""
     with pytest.raises(ValueError, match="Provide series_ids"):
         BPStatClient().update_observations(None)
 
 
 def test_missing_required_column_raises():
-    """Existing data without ``reference_date`` is rejected."""
+    """This function checks that existing data without ``reference_date`` is rejected."""
     bad = pd.DataFrame([{"series_id": 88877, "value": 1.0}])
     with pytest.raises(ValueError, match="reference_date"):
         BPStatClient().update_observations(bad)

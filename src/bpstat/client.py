@@ -1,34 +1,59 @@
-"""HTTP client for the Banco de Portugal BPstat data API.
+"""
+This module provides the HTTP client for the Banco de Portugal BPstat data API.
 
 The public entry point is :class:`BPStatClient`. It wraps the REST endpoints
 under ``https://bpstat.bportugal.pt/data/v1`` and returns typed models or tidy
 :class:`pandas.DataFrame` objects.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import unicodedata
-from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, cast, overload, override
-from urllib.parse import urlencode, urlsplit
+import unicodedata  # For stripping accents from labels
+from pathlib import Path  # For the paths of written files
+from typing import (
+    TYPE_CHECKING,  # For the type-checking guard
+    Any,  # For loose JSON types
+    Literal,  # For the as_polars overloads
+    cast,  # For typing decoded JSON
+    overload,  # For typing pandas and polars results apart
+    override,  # For marking overridden base-client methods
+)
+from urllib.parse import (
+    urlencode,  # For logging the query as it is sent
+    urlsplit,  # For keying the throttle by host
+)
 
-import pandas as pd
-from wrapkit.client import BaseClient
-from wrapkit.frames import as_polars, empty_tidy, tidy_frame
-from wrapkit.http import RateLimit, RetryPolicy
-from wrapkit.incremental import select_new, upsert
-from wrapkit.io import write_frame
-from wrapkit.log import package_logger
+import pandas as pd  # For the observation frames
+from wrapkit.client import BaseClient  # For the shared HTTP client base
+from wrapkit.frames import (
+    as_polars,  # For converting results to polars
+    empty_tidy,  # For an empty tidy frame
+    tidy_frame,  # For the shared tidy shape
+)
+from wrapkit.http import (
+    RateLimit,  # For BPstat's rate limit
+    RetryPolicy,  # For the default retry policy
+)
+from wrapkit.incremental import (
+    select_new,  # For picking new and revised rows
+    upsert,  # For merging fresh rows into an extract
+)
+from wrapkit.io import write_frame  # For writing CSV files
+from wrapkit.log import package_logger  # For the package logger
 
-from bpstat.exceptions import BPStatError, BPStatHTTPError, SeriesNotFoundError
-from bpstat.jsonstat import jsonstat_to_dataframe
-from bpstat.models import Dataset, Domain, Series
+from bpstat.exceptions import (
+    BPStatError,  # For the package's base error
+    BPStatHTTPError,  # For HTTP error answers
+    SeriesNotFoundError,  # For unknown series ids
+)
+from bpstat.jsonstat import jsonstat_to_dataframe  # For parsing JSON-stat cubes
+from bpstat.models import Dataset, Domain, Series  # For the models the listings return
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable  # For annotating iterables of ids
 
-    import polars as pl
-    import requests
+    import polars as pl  # For annotating polars results
+    import requests  # For annotating the session and responses
 
 DEFAULT_BASE_URL = "https://bpstat.bportugal.pt/data/v1"
 DEFAULT_TIMEOUT = 30.0
@@ -66,7 +91,8 @@ _log = package_logger("bpstat")
 
 
 class BPStatClient(BaseClient):
-    """A thin, typed wrapper over the BPstat REST API.
+    """
+    This class is a thin, typed wrapper over the BPstat REST API.
 
     Example:
         >>> client = BPStatClient()
@@ -104,7 +130,8 @@ class BPStatClient(BaseClient):
         session: requests.Session | None = None,
         requests_per_second: float | None = None,
     ) -> None:
-        """Configure the client.
+        """
+        This method configures the client.
 
         Args:
             base_url: Root URL of the BPstat data API.
@@ -136,7 +163,8 @@ class BPStatClient(BaseClient):
 
     @override
     def _repr_fields(self) -> dict[str, object]:
-        """Show the language and the timeout in ``repr``.
+        """
+        This method shows the language and the timeout in ``repr``.
 
         Returns:
             ``lang``, then BaseClient's fields (``timeout``).
@@ -145,7 +173,8 @@ class BPStatClient(BaseClient):
 
     @override
     def _throttle_key(self) -> str | None:
-        """Share the request budget by the base URL's host and port.
+        """
+        This method shares the request budget by the base URL's host and port.
 
         Returns:
             The base URL's network location, or the base URL itself when it
@@ -163,7 +192,8 @@ class BPStatClient(BaseClient):
         pairs: list[tuple[str, Any]],
         body: object = None,
     ) -> None:
-        """Log a request at DEBUG with its query URL-encoded, as it is sent.
+        """
+        This method logs a request at DEBUG with its query URL-encoded, as it is sent.
 
         Args:
             method: The HTTP method.
@@ -176,7 +206,8 @@ class BPStatClient(BaseClient):
 
     @override
     def _check(self, resp: requests.Response, label: str) -> None:
-        """Turn an error status into the package's exception.
+        """
+        This method turns an error status into the package's exception.
 
         Args:
             resp: The answer.
@@ -192,7 +223,8 @@ class BPStatClient(BaseClient):
             raise BPStatHTTPError(resp.status_code, resp.url, resp.text[:200])
 
     def _get(self, path: str, params: dict[str, Any] | None = None) -> Any:
-        """Perform a GET request and return the decoded JSON body.
+        """
+        This method performs a GET request and returns the decoded JSON body.
 
         Args:
             path: Path relative to :attr:`base_url` (leading slash optional).
@@ -212,7 +244,8 @@ class BPStatClient(BaseClient):
     # -- discovery ---------------------------------------------------------
 
     def get_domains(self) -> list[Domain]:
-        """List all statistical domains.
+        """
+        This method lists all statistical domains.
 
         Returns:
             Every domain exposed by BPstat.
@@ -221,7 +254,8 @@ class BPStatClient(BaseClient):
         return [Domain.from_dict(item) for item in payload]
 
     def get_datasets(self, domain_id: int) -> list[Dataset]:
-        """List the datasets belonging to a domain.
+        """
+        This method lists the datasets belonging to a domain.
 
         Args:
             domain_id: The domain whose datasets to list.
@@ -235,7 +269,8 @@ class BPStatClient(BaseClient):
     # -- series metadata ---------------------------------------------------
 
     def get_series(self, series_ids: int | Iterable[int]) -> list[Series]:
-        """Fetch metadata for one or more series.
+        """
+        This method fetches metadata for one or more series.
 
         More than 100 ids are requested in chunks of 100 (the API rejects
         longer lists) and the results are combined.
@@ -259,7 +294,8 @@ class BPStatClient(BaseClient):
         return results
 
     def get_series_one(self, series_id: int) -> Series:
-        """Fetch metadata for exactly one series.
+        """
+        This method fetches metadata for exactly one series.
 
         Args:
             series_id: The series id to resolve.
@@ -284,7 +320,8 @@ class BPStatClient(BaseClient):
         dataset_id: str,
         series_ids: int | Iterable[int],
     ) -> dict[str, Any]:
-        """Fetch the raw JSON-stat payload for series within a dataset.
+        """
+        This method fetches the raw JSON-stat payload for series within a dataset.
 
         Args:
             domain_id: The domain that owns the dataset.
@@ -345,7 +382,8 @@ class BPStatClient(BaseClient):
         tidy: bool = False,
         as_polars: bool = False,
     ) -> pd.DataFrame | pl.DataFrame:
-        """Fetch observations for one or more series as a tidy DataFrame.
+        """
+        This method fetches observations for one or more series as a tidy DataFrame.
 
         Metadata is resolved first to locate each series' domain and dataset,
         then observations are fetched (one request per series) and concatenated.
@@ -455,7 +493,8 @@ class BPStatClient(BaseClient):
         wide: bool = False,
         tidy: bool = False,
     ) -> int:
-        """Fetch observations and write them to a CSV file.
+        """
+        This method fetches observations and writes them to a CSV file.
 
         Args:
             path: Destination CSV path.
@@ -492,7 +531,8 @@ class BPStatClient(BaseClient):
         wide: bool = False,
         tidy: bool = False,
     ) -> int:
-        """Fetch observations and write them to an Excel workbook.
+        """
+        This method fetches observations and writes them to an Excel workbook.
 
         Requires the ``openpyxl`` engine (installed as a dependency).
 
@@ -531,7 +571,8 @@ class BPStatClient(BaseClient):
         wide: bool = False,
         tidy: bool = False,
     ) -> Path:
-        """Fetch observations and write them to a Parquet file.
+        """
+        This method fetches observations and writes them to a Parquet file.
 
         Uses the ``pyarrow`` engine (installed as a dependency).
 
@@ -570,7 +611,8 @@ class BPStatClient(BaseClient):
         include_dimensions: bool = False,
         tidy: bool = False,
     ) -> pd.DataFrame:
-        """Return only the observations newer than what ``existing`` holds.
+        """
+        This method returns only the observations newer than what ``existing`` holds.
 
         Give it what you already have and it returns just the missing rows
         (strictly newer dates; unlike :meth:`update_csv`, it does not look back
@@ -605,7 +647,8 @@ class BPStatClient(BaseClient):
         tidy: bool = False,
         lookback_days: int = DEFAULT_LOOKBACK_DAYS,
     ) -> pd.DataFrame:
-        """Incrementally update a long-format CSV file in place.
+        """
+        This method incrementally updates a long-format CSV file in place.
 
         On the first run (file missing) the full history is written. Later runs
         read the file and, for each series, compare the fetched observations
@@ -689,7 +732,8 @@ class BPStatClient(BaseClient):
         tidy: bool = False,
         new_only: bool = False,
     ) -> pd.DataFrame:
-        """Incrementally fetch only observations newer than those already held.
+        """
+        This method incrementally fetches only observations newer than those already held.
 
         For every target series the latest ``reference_date`` present in
         ``existing`` is computed; the series is re-fetched and only rows
@@ -759,7 +803,8 @@ class BPStatClient(BaseClient):
         tidy: bool,
         lookback_days: int | None,
     ) -> pd.DataFrame:
-        """Fetch the target series, keeping rows past each stored series' cutoff.
+        """
+        This method fetches the target series, keeping rows past each stored series' cutoff.
 
         The cutoff is the latest date ``existing_df`` holds for the series.
         With ``lookback_days=None`` only rows strictly after it are kept;
@@ -833,7 +878,8 @@ class BPStatClient(BaseClient):
 
 
 def _write_excel(frame: pd.DataFrame, path: str | Path) -> None:
-    """Write ``frame`` to an ``.xlsx`` workbook, with formulas kept as text.
+    """
+    This function writes ``frame`` to an ``.xlsx`` workbook, with formulas kept as text.
 
     The data comes from a third-party API, and openpyxl (like xlsxwriter, which
     pandas would pick instead when it is installed) stores any text starting
@@ -858,7 +904,8 @@ def _write_excel(frame: pd.DataFrame, path: str | Path) -> None:
 def _load_existing(
     existing: pd.DataFrame | str | Path | None, *, tidy: bool = False
 ) -> pd.DataFrame:
-    """Normalise the ``existing`` argument into a validated DataFrame.
+    """
+    This function normalises the ``existing`` argument into a validated DataFrame.
 
     Args:
         existing: A DataFrame, a CSV path, or ``None``.
@@ -928,7 +975,8 @@ def _filter_dates(
     start: str | None,
     end: str | None,
 ) -> pd.DataFrame:
-    """Restrict a long frame to a ``[start, end]`` reference-date window.
+    """
+    This function restricts a long frame to a ``[start, end]`` reference-date window.
 
     Args:
         frame: A long frame with a datetime ``reference_date`` column.
@@ -958,7 +1006,8 @@ def _filter_dates(
 
 
 def _iso_month(value: str) -> str:
-    """Rewrite a compact ``YYYYMM`` month as ``YYYY-MM``.
+    """
+    This function rewrites a compact ``YYYYMM`` month as ``YYYY-MM``.
 
     pandas cannot parse ``"202402"`` (it is not read as February 2024), but it
     reads ``"2024-02"``. Other values are returned unchanged.
@@ -975,7 +1024,8 @@ def _iso_month(value: str) -> str:
 
 
 def _period_end(value: str) -> pd.Timestamp:
-    """Expand a (possibly partial) date to the last instant of its period.
+    """
+    This function expands a (possibly partial) date to the last instant of its period.
 
     ``"2025"`` becomes ``2025-12-31 23:59:59...``, ``"2025-06"`` becomes the end
     of June, and a full date is returned as the end of that day. Values pandas
@@ -994,7 +1044,8 @@ def _period_end(value: str) -> pd.Timestamp:
 
 
 def _to_wide(frame: pd.DataFrame) -> pd.DataFrame:
-    """Pivot a long frame to one column per series, indexed by date.
+    """
+    This function pivots a long frame to one column per series, indexed by date.
 
     Args:
         frame: A long frame with ``series_id``, ``reference_date`` and
@@ -1017,7 +1068,8 @@ def _to_wide(frame: pd.DataFrame) -> pd.DataFrame:
 
 
 def _normalise_ids(series_ids: int | Iterable[int]) -> list[int]:
-    """Coerce a single id or an iterable of ids into a list of ints.
+    """
+    This function coerces a single id or an iterable of ids into a list of ints.
 
     Args:
         series_ids: Either one id or an iterable of ids.
@@ -1064,7 +1116,8 @@ _PERIOD_ALIASES = (
 
 
 def _fold(text: object) -> str:
-    """Return ``text`` lower-cased and stripped of accents, for label matching.
+    """
+    This function returns ``text`` lower-cased and stripped of accents, for label matching.
 
     Args:
         text: Any label.
@@ -1077,7 +1130,8 @@ def _fold(text: object) -> str:
 
 
 def _cube_attribute(payload: dict[str, Any], names: tuple[str, ...]) -> str | None:
-    """Return the single category label of the cube dimension called ``names``.
+    """
+    This function returns the single category label of the cube dimension called ``names``.
 
     In a single-series BPstat cube every non-time dimension has one category;
     this reads the one whose dimension label (EN or PT) matches, e.g. the
@@ -1104,7 +1158,8 @@ def _cube_attribute(payload: dict[str, Any], names: tuple[str, ...]) -> str | No
 
 
 def _period_alias(periodicity: str | None) -> str | None:
-    """Map a BPstat periodicity label to a period alias (``None`` if unknown).
+    """
+    This function maps a BPstat periodicity label to a period alias (``None`` if unknown).
 
     Args:
         periodicity: The series' periodicity label, in EN or PT.
@@ -1118,7 +1173,8 @@ def _period_alias(periodicity: str | None) -> str | None:
 
 
 def _period_start(dates: pd.Series, periodicity: str | None) -> pd.Series:
-    """Move BPstat's period-end dates to the start of their period.
+    """
+    This function moves BPstat's period-end dates to the start of their period.
 
     Args:
         dates: ``reference_date`` values of one series (period end).
@@ -1146,7 +1202,8 @@ def _to_tidy(
     units: dict[int, str | None],
     periodicities: dict[int, str | None],
 ) -> pd.DataFrame:
-    """Convert a long observations frame into the shared tidy shape.
+    """
+    This function converts a long observations frame into the shared tidy shape.
 
     Args:
         frame: Long output of :meth:`BPStatClient.get_observations`.
@@ -1180,7 +1237,8 @@ def _to_tidy(
 
 
 def _date_column(*, tidy: bool) -> str:
-    """Return the date column of the long (``reference_date``) or tidy shape.
+    """
+    This function returns the date column of the long (``reference_date``) or tidy shape.
 
     Args:
         tidy: Whether the frame is in the tidy shape.
@@ -1192,7 +1250,8 @@ def _date_column(*, tidy: bool) -> str:
 
 
 def _as_polars(frame: pd.DataFrame) -> pl.DataFrame:
-    """Convert a pandas frame to polars, importing polars only when asked.
+    """
+    This function converts a pandas frame to polars, importing polars only when asked.
 
     Args:
         frame: The frame to convert.

@@ -1,29 +1,30 @@
-"""Tests for the fire-powered ``bpstat`` CLI in :mod:`bpstat.cli`.
+"""
+This module tests the fire-powered ``bpstat`` CLI in :mod:`bpstat.cli`.
 
 ``main(argv)`` returns whatever the invoked subcommand returns (Fire also
 prints it), so the tests assert on those return values plus the mocked request
 URLs rather than on Fire's stdout formatting.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import logging
+import logging  # For the package logger
 
-import pandas as pd
-import pytest
-import requests
-import responses
-from openpyxl import load_workbook
-from wrapkit.log import RedactFilter
+import pandas as pd  # For reading written CSV files
+import pytest  # For parametrised cases, fixtures and monkeypatching
+import requests  # For a simulated connection error
+import responses  # For mocking the HTTP API
+from openpyxl import load_workbook  # For reading written Excel workbooks
+from wrapkit.log import RedactFilter  # For registering a secret to mask
 
-from bpstat import cli
-from bpstat.cli import main
-from bpstat.client import BPStatClient
+from bpstat import cli  # For the CLI module under test
+from bpstat.cli import main  # For running commands
+from bpstat.client import BPStatClient  # For patching the client's export methods
 
 
 @responses.activate
 def test_cli_domains(base_url):
-    """``bpstat domains`` returns an ``{id: label}`` mapping."""
+    """This function checks that ``bpstat domains`` returns an ``{id: label}`` mapping."""
     # Stub the domains endpoint with two records.
     responses.get(
         f"{base_url}/domains/",
@@ -42,7 +43,7 @@ def test_cli_domains(base_url):
 
 @responses.activate
 def test_cli_series(base_url, series_meta):
-    """``bpstat series <id>`` returns ``{id: "label - description"}``."""
+    """This function checks that ``bpstat series <id>`` returns ``{id: "label - description"}``."""
     responses.get(f"{base_url}/series/", json=[series_meta])
 
     # Fire parses the positional "88877" token into an int for *series_ids.
@@ -53,7 +54,7 @@ def test_cli_series(base_url, series_meta):
 
 @responses.activate
 def test_cli_observations_to_stdout(base_url, series_meta, jsonstat_payload):
-    """Without ``--output``, observations come back as CSV text."""
+    """This function checks that without ``--output``, observations come back as CSV text."""
     responses.get(f"{base_url}/series/", json=[series_meta])
     responses.get(f"{base_url}/domains/10/datasets/abc123/", json=jsonstat_payload)
 
@@ -66,7 +67,7 @@ def test_cli_observations_to_stdout(base_url, series_meta, jsonstat_payload):
 
 @responses.activate
 def test_cli_to_csv(base_url, series_meta, jsonstat_payload, tmp_path):
-    """``bpstat to-csv PATH IDS`` writes a CSV and returns a status line."""
+    """This function checks that ``bpstat to-csv PATH IDS`` writes a CSV and returns a status line."""
     responses.get(f"{base_url}/series/", json=[series_meta])
     responses.get(f"{base_url}/domains/10/datasets/abc123/", json=jsonstat_payload)
     out_path = tmp_path / "vat.csv"
@@ -80,7 +81,7 @@ def test_cli_to_csv(base_url, series_meta, jsonstat_payload, tmp_path):
 
 @responses.activate
 def test_cli_update_csv(base_url, series_meta, jsonstat_payload, tmp_path):
-    """``bpstat update-csv`` reports how many observations it added or revised."""
+    """This function checks that ``bpstat update-csv`` reports how many observations it added or revised."""
     responses.get(f"{base_url}/series/", json=[series_meta])
     responses.get(f"{base_url}/domains/10/datasets/abc123/", json=jsonstat_payload)
     path = tmp_path / "tax.csv"
@@ -95,7 +96,7 @@ def test_cli_update_csv(base_url, series_meta, jsonstat_payload, tmp_path):
 def test_cli_update_csv_lookback_days(
     base_url, series_meta, jsonstat_payload, tmp_path
 ):
-    """``--lookback-days`` reaches the client: 0 skips an older revision."""
+    """This function checks that ``--lookback-days`` reaches the client: 0 skips an older revision."""
     responses.get(f"{base_url}/series/", json=[series_meta])
     route = f"{base_url}/domains/10/datasets/abc123/"
     responses.get(route, json=jsonstat_payload)
@@ -112,7 +113,7 @@ def test_cli_update_csv_lookback_days(
 
 @responses.activate
 def test_cli_observations_dimensions_flag(base_url, series_meta, jsonstat_payload):
-    """The ``--dimensions`` boolean flag adds non-time dimension columns."""
+    """This function checks that the ``--dimensions`` boolean flag adds non-time dimension columns."""
     # Give the cube a size-1 region dimension to surface as a column.
     jsonstat_payload["id"] = ["region", "reference_date"]
     jsonstat_payload["size"] = [1, 2]
@@ -140,7 +141,7 @@ def test_cli_observations_dimensions_flag(base_url, series_meta, jsonstat_payloa
 def test_cli_bare_year_bounds_filter_by_year(
     base_url, series_meta, jsonstat_payload, bounds, rows
 ):
-    """A bare year (which Fire passes as an int) filters by that year."""
+    """This function checks that a bare year (which Fire passes as an int) filters by that year."""
     responses.get(f"{base_url}/series/", json=[series_meta])
     responses.get(f"{base_url}/domains/10/datasets/abc123/", json=jsonstat_payload)
 
@@ -159,31 +160,31 @@ def test_cli_bare_year_bounds_filter_by_year(
     ],
 )
 def test_cli_date_bounds_reach_client_as_text(monkeypatch, command):
-    """Every date-bounded command hands bare years on as strings."""
+    """This function checks that every date-bounded command hands bare years on as strings."""
     seen = {}
 
     class _Recorder:
-        """Fake client recording the date bounds it is called with."""
+        """This class is a fake client recording the date bounds it is called with."""
 
         def __init__(self, **kwargs):
-            """Accept the CLI's constructor options."""
+            """This method accepts the CLI's constructor options."""
 
         def __enter__(self):
-            """Act as its own context manager, like the real client."""
+            """This method acts as its own context manager, like the real client."""
             return self
 
         def __exit__(self, *exc_info):
-            """Nothing to close."""
+            """This method does nothing, as there is nothing to close."""
 
         @staticmethod
         def get_observations(*args, **kwargs):
-            """Store ``start``/``end`` and return an empty frame."""
+            """This method stores ``start``/``end`` and returns an empty frame."""
             seen.update(start=kwargs["start"], end=kwargs["end"])
             return pd.DataFrame()
 
         @staticmethod
         def to_csv(*args, **kwargs):
-            """Store ``start``/``end`` and report zero rows written."""
+            """This method stores ``start``/``end`` and reports zero rows written."""
             seen.update(start=kwargs["start"], end=kwargs["end"])
             return 0
 
@@ -197,7 +198,7 @@ def test_cli_date_bounds_reach_client_as_text(monkeypatch, command):
 
 @responses.activate
 def test_cli_lang_flag_is_forwarded(base_url):
-    """The constructor ``--lang`` flag reaches the outgoing request."""
+    """This function checks that the constructor ``--lang`` flag reaches the outgoing request."""
     responses.get(f"{base_url}/domains/", json=[])
 
     # --lang is a class-constructor flag, so it precedes the subcommand.
@@ -209,7 +210,7 @@ def test_cli_lang_flag_is_forwarded(base_url):
 @responses.activate
 @pytest.mark.parametrize("ids", [["1,2"], ["[1,2]"], ["1", "2"]])
 def test_cli_series_accepts_comma_separated_ids(base_url, series_meta, ids):
-    """``bpstat series 1,2`` (a tuple for Fire) asks for both ids."""
+    """This function checks that ``bpstat series 1,2`` (a tuple for Fire) asks for both ids."""
     responses.get(
         f"{base_url}/series/",
         json=[dict(series_meta, id=1), dict(series_meta, id=2)],
@@ -233,7 +234,7 @@ def test_cli_series_accepts_comma_separated_ids(base_url, series_meta, ids):
     ],
 )
 def test_cli_invalid_arguments_exit_cleanly(argv, message, capsys, tmp_path):
-    """A malformed id or ``--lookback-days`` prints an error, no traceback."""
+    """This function checks that a malformed id or ``--lookback-days`` prints an error, no traceback."""
     argv = [str(tmp_path / a) if a.endswith(".csv") else a for a in argv]
 
     with pytest.raises(SystemExit) as info:
@@ -248,7 +249,7 @@ def test_cli_invalid_arguments_exit_cleanly(argv, message, capsys, tmp_path):
 
 @responses.activate
 def test_cli_network_error_exits_cleanly(base_url, capsys):
-    """An offline run (connection error) prints a one-line error, exit code 1."""
+    """This function checks that an offline run (connection error) prints a one-line error, exit code 1."""
     responses.get(
         f"{base_url}/domains/", body=requests.ConnectionError("network is down")
     )
@@ -268,7 +269,7 @@ def test_cli_network_error_exits_cleanly(base_url, capsys):
 def test_cli_unwritable_output_exits_cleanly(
     base_url, series_meta, jsonstat_payload, tmp_path, capsys
 ):
-    """An output path in a missing folder prints a one-line error, exit code 1."""
+    """This function checks that an output path in a missing folder prints a one-line error, exit code 1."""
     responses.get(f"{base_url}/series/", json=[series_meta])
     responses.get(f"{base_url}/domains/10/datasets/abc123/", json=jsonstat_payload)
     output = tmp_path / "missing" / "vat.csv"
@@ -281,14 +282,14 @@ def test_cli_unwritable_output_exits_cleanly(
 
 
 def test_cli_unknown_command_errors():
-    """An unknown subcommand makes Fire exit (FireExit is a SystemExit)."""
+    """This function checks that an unknown subcommand makes Fire exit (FireExit is a SystemExit)."""
     with pytest.raises(SystemExit):
         main(["nonexistent"])
 
 
 @responses.activate
 def test_cli_api_error_exits_cleanly(base_url, capsys):
-    """An API failure prints a one-line error and exits with code 1."""
+    """This function checks that an API failure prints a one-line error and exits with code 1."""
     responses.get(f"{base_url}/domains/", status=500, body="boom")
 
     with pytest.raises(SystemExit) as info:
@@ -301,7 +302,8 @@ def test_cli_api_error_exits_cleanly(base_url, capsys):
 
 @responses.activate
 def test_console_script_exits_zero_on_success(base_url, monkeypatch, capsys):
-    """The console entry returns ``None``, so ``sys.exit(cli())`` exits 0.
+    """
+    This function checks that the console entry returns ``None``, so ``sys.exit(cli())`` exits 0.
 
     The generated script runs ``sys.exit(cli())``; a non-``None`` value there
     would be printed to stderr and make the process exit 1.
@@ -320,7 +322,7 @@ def test_console_script_exits_zero_on_success(base_url, monkeypatch, capsys):
 
 @responses.activate
 def test_console_script_exits_one_on_error(base_url, monkeypatch, capsys):
-    """The console entry still exits 1 with a one-line error on an API failure."""
+    """This function checks that the console entry still exits 1 with a one-line error on an API failure."""
     responses.get(f"{base_url}/domains/", status=500, body="boom")
     monkeypatch.setattr("sys.argv", ["bpstat", "domains"])
 
@@ -332,9 +334,9 @@ def test_console_script_exits_one_on_error(base_url, monkeypatch, capsys):
 
 
 def test_console_script_points_at_cli():
-    """``[project.scripts]`` names :func:`bpstat.cli.cli`, not ``main``."""
-    import tomllib
-    from pathlib import Path
+    """This function checks that ``[project.scripts]`` names :func:`bpstat.cli.cli`, not ``main``."""
+    import tomllib  # For reading pyproject.toml
+    from pathlib import Path  # For the pyproject.toml path
 
     pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
     scripts = tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]["scripts"]
@@ -342,14 +344,14 @@ def test_console_script_points_at_cli():
 
 
 def test_python_m_runs_the_cli():
-    """``python -m bpstat`` dispatches to the same :func:`bpstat.cli.cli`."""
-    from bpstat import __main__ as entry
+    """This function checks that ``python -m bpstat`` dispatches to the same :func:`bpstat.cli.cli`."""
+    from bpstat import __main__ as entry  # For the __main__ module
 
     assert entry.cli is cli.cli
 
 
 def test_cli_to_excel_writes_formulas_as_text(monkeypatch, tmp_path):
-    """``to-excel`` stores text starting with ``=``, header included, as text."""
+    """This function checks that ``to-excel`` stores text starting with ``=``, header included, as text."""
     payload = '=HYPERLINK("http://x","y")'
     frame = pd.DataFrame({"=1+1": [payload], "value": [1.5]})
     monkeypatch.setattr(
@@ -367,13 +369,13 @@ def test_cli_to_excel_writes_formulas_as_text(monkeypatch, tmp_path):
 
 
 def test_cli_unexpected_error_is_masked(monkeypatch, capsys):
-    """An unexpected error exits 1 with its traceback, registered secrets masked."""
+    """This function checks that an unexpected error exits 1 with its traceback, registered secrets masked."""
     hidden = "s3cr3t-token-value"  # registered below, so it must never be printed
     redact = RedactFilter()
     redact.register(hidden)
 
     def boom(self):
-        """Fail the way no expected error does, quoting the registered value."""
+        """This function fails the way no expected error does, quoting the registered value."""
         msg = f"lost the connection to https://x/?token={hidden}"
         raise RuntimeError(msg)
 

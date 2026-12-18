@@ -1,18 +1,19 @@
-"""Shared pytest fixtures and sample payloads for the bpstat test-suite.
+"""
+This module provides shared pytest fixtures and sample payloads for the bpstat test-suite.
 
 The fixtures here return copies of representative BPstat API payloads so that
 individual tests can mutate them freely without leaking state into one another.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import copy
-from typing import Any
+import copy  # For fresh copies of the sample payloads
+from typing import Any  # For loose payload types
 
-import pytest
-from wrapkit.testing import cli_logger_fixture
+import pytest  # For fixtures
+from wrapkit.testing import cli_logger_fixture  # For resetting the CLI log handlers
 
-from bpstat.cli import _CLI_HANDLER_FLAG
+from bpstat.cli import _CLI_HANDLER_FLAG  # For the flag the CLI marks its handlers with
 
 # wrapkit's fixtures: fresh throttles, recorded sleeps, CLI logger reset.
 pytest_plugins = ["wrapkit.testing"]
@@ -61,25 +62,25 @@ _JSONSTAT: dict[str, Any] = {
 
 @pytest.fixture
 def base_url() -> str:
-    """Return the mocked BPstat API root URL."""
+    """This function returns the mocked BPstat API root URL."""
     return BASE
 
 
 @pytest.fixture
 def series_meta() -> dict[str, Any]:
-    """Return a fresh copy of the primary series metadata record."""
+    """This function returns a fresh copy of the primary series metadata record."""
     return copy.deepcopy(_SERIES_META)
 
 
 @pytest.fixture
 def series_meta_2() -> dict[str, Any]:
-    """Return a fresh copy of the secondary series metadata record."""
+    """This function returns a fresh copy of the secondary series metadata record."""
     return copy.deepcopy(_SERIES_META_2)
 
 
 @pytest.fixture
 def jsonstat_payload() -> dict[str, Any]:
-    """Return a fresh copy of the minimal JSON-stat observation cube."""
+    """This function returns a fresh copy of the minimal JSON-stat observation cube."""
     return copy.deepcopy(_JSONSTAT)
 
 
@@ -91,7 +92,8 @@ _reset_package_logger = cli_logger_fixture("bpstat", _CLI_HANDLER_FLAG)
 
 @pytest.fixture(autouse=True)
 def sleeps(wrapkit_fresh_throttles: None, wrapkit_sleeps: list[float]) -> list[float]:
-    """Record wrapkit's throttle and retry sleeps instead of sleeping.
+    """
+    This function records wrapkit's throttle and retry sleeps instead of sleeping.
 
     The throttle's request history is shared per host across clients, so it
     is also cleared, letting each test start with a fresh budget. The clock

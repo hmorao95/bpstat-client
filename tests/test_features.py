@@ -1,27 +1,27 @@
-"""Tests for date filtering, wide pivot, exports, and response caching."""
+"""This module tests date filtering, wide pivot, exports, and response caching."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import copy
-from typing import cast
+import copy  # For editing a copy of the cube
+from typing import cast  # For passing bare years where text is typed
 
-import pandas as pd
-import pytest
-import responses
-from openpyxl import load_workbook
+import pandas as pd  # For expected timestamps and frames
+import pytest  # For raises
+import responses  # For mocking the HTTP API
+from openpyxl import load_workbook  # For reading written Excel workbooks
 
-from bpstat import BPStatClient
+from bpstat import BPStatClient  # For the client under test
 
 
 def _mock_one_series(base_url, series_meta, jsonstat_payload):
-    """Register the metadata + cube routes for a single series."""
+    """This function registers the metadata + cube routes for a single series."""
     responses.get(f"{base_url}/series/", json=[series_meta])
     responses.get(f"{base_url}/domains/10/datasets/abc123/", json=jsonstat_payload)
 
 
 @responses.activate
 def test_int_year_bounds(base_url, series_meta, jsonstat_payload):
-    """A bare int year is read as that year, not as epoch nanoseconds."""
+    """This function checks that a bare int year is read as that year, not as epoch nanoseconds."""
     _mock_one_series(base_url, series_meta, jsonstat_payload)
 
     client = BPStatClient()
@@ -33,7 +33,7 @@ def test_int_year_bounds(base_url, series_meta, jsonstat_payload):
 
 @responses.activate
 def test_start_filter(base_url, series_meta, jsonstat_payload):
-    """`start` keeps only observations on or after the given date."""
+    """This function checks that `start` keeps only observations on or after the given date."""
     _mock_one_series(base_url, series_meta, jsonstat_payload)
 
     frame = BPStatClient().get_observations(88877, start="2020-02")
@@ -45,7 +45,7 @@ def test_start_filter(base_url, series_meta, jsonstat_payload):
 
 @responses.activate
 def test_end_filter(base_url, series_meta, jsonstat_payload):
-    """`end` keeps only observations on or before the given date."""
+    """This function checks that `end` keeps only observations on or before the given date."""
     _mock_one_series(base_url, series_meta, jsonstat_payload)
 
     frame = BPStatClient().get_observations(88877, end="2020-01")
@@ -57,7 +57,8 @@ def test_end_filter(base_url, series_meta, jsonstat_payload):
 def test_end_filter_partial_date_covers_whole_period(
     base_url, series_meta, jsonstat_payload
 ):
-    """A partial `end` includes period-end-dated rows within that period.
+    """
+    This function checks that a partial `end` includes period-end-dated rows within that period.
 
     BPstat stamps observations at period end (e.g. 2020-12-31), so ``end="2020"``
     must keep all of 2020, not stop at 2020-01-01.
@@ -79,7 +80,7 @@ def test_end_filter_partial_date_covers_whole_period(
 
 @responses.activate
 def test_compact_month_bounds(base_url, series_meta, jsonstat_payload):
-    """A compact ``YYYYMM`` bound is read as that month."""
+    """This function checks that a compact ``YYYYMM`` bound is read as that month."""
     _mock_one_series(base_url, series_meta, jsonstat_payload)
 
     client = BPStatClient()
@@ -92,7 +93,7 @@ def test_compact_month_bounds(base_url, series_meta, jsonstat_payload):
 
 @responses.activate
 def test_wide_pivot(base_url, series_meta, series_meta_2, jsonstat_payload):
-    """`wide=True` gives one column per series id, indexed by date."""
+    """This function checks that `wide=True` gives one column per series id, indexed by date."""
     responses.get(f"{base_url}/series/", json=[series_meta, series_meta_2])
     responses.get(f"{base_url}/domains/10/datasets/abc123/", json=jsonstat_payload)
 
@@ -104,14 +105,14 @@ def test_wide_pivot(base_url, series_meta, series_meta_2, jsonstat_payload):
 
 
 def test_wide_and_dimensions_conflict():
-    """Requesting both wide and dimension columns is rejected up front."""
+    """This function checks that requesting both wide and dimension columns is rejected up front."""
     with pytest.raises(ValueError, match="mutually exclusive"):
         BPStatClient().get_observations(88877, wide=True, include_dimensions=True)
 
 
 @responses.activate
 def test_to_csv(base_url, series_meta, jsonstat_payload, tmp_path):
-    """`to_csv` writes the observations and returns the row count."""
+    """This function checks that `to_csv` writes the observations and returns the row count."""
     _mock_one_series(base_url, series_meta, jsonstat_payload)
     out = tmp_path / "vat.csv"
 
@@ -123,7 +124,7 @@ def test_to_csv(base_url, series_meta, jsonstat_payload, tmp_path):
 
 @responses.activate
 def test_to_excel(base_url, series_meta, jsonstat_payload, tmp_path):
-    """`to_excel` writes an .xlsx workbook via the openpyxl engine."""
+    """This function checks that `to_excel` writes an .xlsx workbook via the openpyxl engine."""
     _mock_one_series(base_url, series_meta, jsonstat_payload)
     out = tmp_path / "vat.xlsx"
 
@@ -135,7 +136,8 @@ def test_to_excel(base_url, series_meta, jsonstat_payload, tmp_path):
 
 
 def test_to_excel_writes_formulas_as_text(monkeypatch, tmp_path):
-    """Text starting with ``=``, in a cell or a header, is stored as text.
+    """
+    This function checks that text starting with ``=``, in a cell or a header, is stored as text.
 
     The sheet keeps pandas' default name and the index stays out.
     """
@@ -161,7 +163,7 @@ def test_to_excel_writes_formulas_as_text(monkeypatch, tmp_path):
 def test_update_csv_first_run_then_incremental(
     base_url, series_meta, jsonstat_payload, tmp_path
 ):
-    """First `update_csv` writes everything; a second run adds nothing new."""
+    """This function checks that the first `update_csv` writes everything; a second run adds nothing new."""
     _mock_one_series(base_url, series_meta, jsonstat_payload)
     path = tmp_path / "tax.csv"
 
@@ -176,7 +178,8 @@ def test_update_csv_first_run_then_incremental(
 
 
 def _revised(jsonstat_payload, values):
-    """Return the fixture cube with new values and a third month (2020-03).
+    """
+    This function returns the fixture cube with new values and a third month (2020-03).
 
     Args:
         jsonstat_payload: The two-month fixture cube.
@@ -198,7 +201,7 @@ def _revised(jsonstat_payload, values):
 def test_update_csv_upserts_revisions(
     base_url, series_meta, jsonstat_payload, tmp_path
 ):
-    """A later run picks up a revised past value as well as the new month."""
+    """This function checks that a later run picks up a revised past value as well as the new month."""
     responses.get(f"{base_url}/series/", json=[series_meta])
     route = f"{base_url}/domains/10/datasets/abc123/"
     responses.get(route, json=jsonstat_payload)
@@ -226,7 +229,7 @@ def test_update_csv_upserts_revisions(
 
 @responses.activate
 def test_update_csv_lookback_window(base_url, series_meta, jsonstat_payload, tmp_path):
-    """Revisions older than ``lookback_days`` before the last date are left alone."""
+    """This function checks that revisions older than ``lookback_days`` before the last date are left alone."""
     responses.get(f"{base_url}/series/", json=[series_meta])
     route = f"{base_url}/domains/10/datasets/abc123/"
     responses.get(route, json=jsonstat_payload)
@@ -246,7 +249,7 @@ def test_update_csv_lookback_window(base_url, series_meta, jsonstat_payload, tmp
 def test_update_csv_full_precision_value_is_not_a_revision(
     base_url, series_meta, jsonstat_payload, tmp_path
 ):
-    """A float that pandas' default CSV parser reads 1 ULP off is not "revised"."""
+    """This function checks that a float that pandas' default CSV parser reads 1 ULP off is not "revised"."""
     # 0.04097352393619469 reads back as 0.0409735239361947 by default.
     jsonstat_payload["value"] = [0.04097352393619469, 200.0]
     _mock_one_series(base_url, series_meta, jsonstat_payload)
@@ -263,7 +266,7 @@ def test_update_csv_full_precision_value_is_not_a_revision(
 def test_update_csv_zero_byte_file_is_a_first_run(
     base_url, series_meta, jsonstat_payload, tmp_path
 ):
-    """An empty (zero-byte) file counts as no stored data, not a parse error."""
+    """This function checks that an empty (zero-byte) file counts as no stored data, not a parse error."""
     _mock_one_series(base_url, series_meta, jsonstat_payload)
     path = tmp_path / "tax.csv"
     path.touch()
@@ -276,7 +279,7 @@ def test_update_csv_zero_byte_file_is_a_first_run(
 
 @responses.activate
 def test_update_csv_keeps_na_text(base_url, series_meta, jsonstat_payload, tmp_path):
-    """A stored label "NA" is kept as text, not read back as missing."""
+    """This function checks that a stored label "NA" is kept as text, not read back as missing."""
     responses.get(f"{base_url}/series/", json=[series_meta])
     route = f"{base_url}/domains/10/datasets/abc123/"
     responses.get(route, json=jsonstat_payload)
@@ -296,14 +299,14 @@ def test_update_csv_keeps_na_text(base_url, series_meta, jsonstat_payload, tmp_p
 
 
 def test_update_csv_rejects_negative_lookback(tmp_path):
-    """A negative look-back is an error, not a silent no-op."""
+    """This function checks that a negative look-back is an error, not a silent no-op."""
     with pytest.raises(ValueError, match="lookback_days"):
         BPStatClient().update_csv(tmp_path / "tax.csv", 88877, lookback_days=-1)
 
 
 @responses.activate
 def test_new_observations_delegates(base_url, series_meta, jsonstat_payload, tmp_path):
-    """`new_observations` returns only the rows missing from `existing`."""
+    """This function checks that `new_observations` returns only the rows missing from `existing`."""
     _mock_one_series(base_url, series_meta, jsonstat_payload)
     # Existing store already holds the first month.
     existing = pd.DataFrame(
@@ -325,7 +328,7 @@ def test_new_observations_delegates(base_url, series_meta, jsonstat_payload, tmp
 
 @responses.activate
 def test_every_call_goes_to_the_api(base_url, tmp_path, monkeypatch):
-    """A repeated request is sent again, and nothing is written to disk."""
+    """This function checks that a repeated request is sent again, and nothing is written to disk."""
     monkeypatch.chdir(tmp_path)
     responses.get(f"{base_url}/domains/", json=[{"id": 1, "label": "x"}])
     client = BPStatClient()

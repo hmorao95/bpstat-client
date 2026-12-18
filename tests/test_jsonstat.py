@@ -1,17 +1,21 @@
-"""Tests for the JSON-stat 2.0 parser in :mod:`bpstat.jsonstat`."""
+"""This module tests the JSON-stat 2.0 parser in :mod:`bpstat.jsonstat`."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-from typing import Any
+from typing import Any  # For loose payload types
 
-import pandas as pd
-import pytest
+import pandas as pd  # For dtype checks
+import pytest  # For warning filters
 
-from bpstat.jsonstat import _decode_coordinates, jsonstat_to_dataframe
+from bpstat.jsonstat import (
+    _decode_coordinates,  # For the index decoder under test
+    jsonstat_to_dataframe,  # For the parser under test
+)
 
 
 def _sample_payload() -> dict[str, Any]:
-    """Build a minimal 1x3 JSON-stat cube (one dummy dim, three dates).
+    """
+    This function builds a minimal 1x3 JSON-stat cube (one dummy dim, three dates).
 
     Returns:
         A JSON-stat 2.0 payload whose second observation is ``None`` so the
@@ -44,7 +48,7 @@ def _sample_payload() -> dict[str, Any]:
 
 
 def test_parses_values_and_dates():
-    """Values and reference dates are extracted; nulls are dropped."""
+    """This function checks that values and reference dates are extracted; nulls are dropped."""
     frame = jsonstat_to_dataframe(_sample_payload())
 
     assert list(frame.columns) == ["reference_date", "value"]
@@ -55,14 +59,14 @@ def test_parses_values_and_dates():
 
 
 def test_sorted_by_date():
-    """Rows are returned in ascending reference-date order."""
+    """This function checks that rows are returned in ascending reference-date order."""
     frame = jsonstat_to_dataframe(_sample_payload())
 
     assert frame["reference_date"].is_monotonic_increasing
 
 
 def test_include_dimensions_adds_label_columns():
-    """Non-time dimensions become label columns when requested."""
+    """This function checks that non-time dimensions become label columns when requested."""
     frame = jsonstat_to_dataframe(_sample_payload(), include_dimensions=True)
 
     assert "region" in frame.columns
@@ -70,14 +74,14 @@ def test_include_dimensions_adds_label_columns():
 
 
 def test_dimensions_excluded_by_default():
-    """By default only ``reference_date`` and ``value`` are kept."""
+    """This function checks that by default only ``reference_date`` and ``value`` are kept."""
     frame = jsonstat_to_dataframe(_sample_payload())
 
     assert "region" not in frame.columns
 
 
 def test_empty_payload_returns_empty_frame():
-    """A payload with no values yields an empty, well-typed frame."""
+    """This function checks that a payload with no values yields an empty, well-typed frame."""
     frame = jsonstat_to_dataframe({"value": []})
 
     assert frame.empty
@@ -85,14 +89,14 @@ def test_empty_payload_returns_empty_frame():
 
 
 def test_missing_value_key_returns_empty_frame():
-    """A payload lacking the ``value`` key is treated as empty."""
+    """This function checks that a payload lacking the ``value`` key is treated as empty."""
     frame = jsonstat_to_dataframe({})
 
     assert frame.empty
 
 
 def test_index_as_array_form():
-    """The ``category.index`` array form is parsed like the object form."""
+    """This function checks that the ``category.index`` array form is parsed like the object form."""
     payload = _sample_payload()
     # Some endpoints encode the index as an ordered array rather than a map.
     payload["dimension"]["reference_date"]["category"]["index"] = [
@@ -110,7 +114,7 @@ def test_index_as_array_form():
 # which is exactly the fallback behaviour under test.
 @pytest.mark.filterwarnings("ignore::UserWarning")
 def test_unparseable_date_becomes_nat():
-    """A non-date category label is coerced to ``NaT`` rather than raising."""
+    """This function checks that a non-date category label is coerced to ``NaT`` rather than raising."""
     payload = _sample_payload()
     labels = payload["dimension"]["reference_date"]["category"]["label"]
     labels["2020-01"] = "not-a-date"
@@ -122,7 +126,7 @@ def test_unparseable_date_becomes_nat():
 
 
 def test_sparse_object_value_form():
-    """The sparse ``value`` object form is parsed like the dense array form."""
+    """This function checks that the sparse ``value`` object form is parsed like the dense array form."""
     payload = _sample_payload()
     # JSON-stat sparse encoding: only non-null positions are listed, keyed by
     # their (stringified) flat index. Position 1 is omitted (i.e. null).
@@ -135,7 +139,7 @@ def test_sparse_object_value_form():
 
 
 def test_decode_coordinates_row_major():
-    """Flat indices decode to per-dimension positions, last axis fastest."""
+    """This function checks that flat indices decode to per-dimension positions, last axis fastest."""
     # sizes [2, 3]: index 4 -> (1, 1) because the last dim varies fastest.
     assert _decode_coordinates(4, [2, 3]) == [1, 1]
     assert _decode_coordinates(0, [2, 3]) == [0, 0]
@@ -143,6 +147,6 @@ def test_decode_coordinates_row_major():
 
 
 def test_decode_coordinates_ignores_zero_sized_axis():
-    """A zero-sized axis is skipped without a division error."""
+    """This function checks that a zero-sized axis is skipped without a division error."""
     # The zero-sized axis stays at position 0 and does not raise.
     assert _decode_coordinates(3, [0, 4]) == [0, 3]
