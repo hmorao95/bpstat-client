@@ -1,4 +1,5 @@
-"""Command-line interface for the :mod:`bpstat` package, powered by python-fire.
+"""
+This module provides the command-line interface for the :mod:`bpstat` package, powered by python-fire.
 
 `Fire <https://github.com/google/python-fire>`_ turns the :class:`BPStatCLI`
 class into a CLI: each public method becomes a subcommand and its parameters
@@ -34,16 +35,24 @@ Examples:
         bpstat to-csv vat.csv 88877 --log-level info --log-file bpstat.log
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-from typing import Any
+from typing import Any  # For loose argument types
 
-import requests
-from wrapkit.cli import as_text, run
-from wrapkit.log import LOG_LEVELS, PlainFormatter, configure_logging, package_logger
+import requests  # For catching request errors as expected failures
+from wrapkit.cli import as_text, run  # For the shared Fire runner and text arguments
+from wrapkit.log import (
+    LOG_LEVELS,  # For the accepted log levels
+    PlainFormatter,  # For the plain log formatter, re-exported
+    configure_logging,  # For the CLI's logging set-up
+    package_logger,  # For the package logger
+)
 
-from bpstat.client import DEFAULT_LOOKBACK_DAYS, BPStatClient
-from bpstat.exceptions import BPStatError
+from bpstat.client import (
+    DEFAULT_LOOKBACK_DAYS,  # For the default look-back
+    BPStatClient,  # For the client the commands build
+)
+from bpstat.exceptions import BPStatError  # For the package's errors
 
 # The package logger (the client logs to it); the CLI attaches its handlers here.
 _log = package_logger("bpstat")
@@ -64,7 +73,8 @@ _PlainFormatter = PlainFormatter
 
 
 def _configure_logging(level: str = "WARNING", log_file: str | None = None) -> None:
-    """Attach the CLI's console (and optional file) handlers to the package logger.
+    """
+    This function attaches the CLI's console (and optional file) handlers to the package logger.
 
     Only the command line calls this; the library itself never configures
     logging. The console handler writes colored records to stderr, so stdout
@@ -99,7 +109,8 @@ _as_text = as_text
 
 
 def _ids(series_ids: tuple[Any, ...]) -> list[int]:
-    """Flatten the positional series ids Fire hands over into a list of ints.
+    """
+    This function flattens the positional series ids Fire hands over into a list of ints.
 
     Fire reads ``bpstat series 1,2`` (or ``[1,2]``) as one tuple (list)
     argument rather than two ids, so nested tuples and lists are unpacked.
@@ -130,7 +141,8 @@ def _ids(series_ids: tuple[Any, ...]) -> list[int]:
 
 
 def _lookback_days(value: Any) -> int:
-    """Validate the ``--lookback-days`` flag as a whole number of days.
+    """
+    This function validates the ``--lookback-days`` flag as a whole number of days.
 
     Args:
         value: What Fire parsed (an int, or text it could not read as one).
@@ -148,7 +160,7 @@ def _lookback_days(value: Any) -> int:
 
 
 class BPStatCLI:
-    """Query the Banco de Portugal BPstat API from the command line."""
+    """This class queries the Banco de Portugal BPstat API from the command line."""
 
     def __init__(
         self,
@@ -157,7 +169,8 @@ class BPStatCLI:
         log_file: str | None = None,
         requests_per_second: float | None = None,
     ) -> None:
-        """Capture options shared by every subcommand and set up logging.
+        """
+        This method captures options shared by every subcommand and sets up logging.
 
         Args:
             lang: Label language for all requests (``"EN"`` or ``"PT"``).
@@ -174,7 +187,8 @@ class BPStatCLI:
         self._requests_per_second = requests_per_second
 
     def _client(self) -> BPStatClient:
-        """Build a client configured with the shared options.
+        """
+        This method builds a client configured with the shared options.
 
         Returns:
             A new :class:`BPStatClient` using the CLI's ``--lang``
@@ -186,7 +200,8 @@ class BPStatCLI:
         )
 
     def domains(self) -> dict[int, str]:
-        """List statistical domains as ``{id: label}``.
+        """
+        This method lists statistical domains as ``{id: label}``.
 
         Returns:
             A mapping of domain id to domain label.
@@ -195,7 +210,8 @@ class BPStatCLI:
             return {domain.id: domain.label for domain in client.get_domains()}
 
     def series(self, *series_ids: int) -> dict[int, str]:
-        """Show metadata for one or more series ids.
+        """
+        This method shows metadata for one or more series ids.
 
         Args:
             *series_ids: BPstat series ids.
@@ -218,7 +234,8 @@ class BPStatCLI:
         wide: bool = False,
         tidy: bool = False,
     ) -> str:
-        """Fetch observations and return them as CSV text (printed to stdout).
+        """
+        This method fetches observations and returns them as CSV text (printed to stdout).
 
         Args:
             *series_ids: BPstat series ids.
@@ -253,7 +270,8 @@ class BPStatCLI:
         wide: bool = False,
         tidy: bool = False,
     ) -> str:
-        """Write observations to a CSV file (``bpstat to-csv PATH IDS...``).
+        """
+        This method writes observations to a CSV file (``bpstat to-csv PATH IDS...``).
 
         Args:
             output: Destination CSV path.
@@ -290,7 +308,8 @@ class BPStatCLI:
         wide: bool = False,
         tidy: bool = False,
     ) -> str:
-        """Write observations to an Excel workbook (``bpstat to-excel PATH IDS...``).
+        """
+        This method writes observations to an Excel workbook (``bpstat to-excel PATH IDS...``).
 
         Args:
             output: Destination ``.xlsx`` path.
@@ -327,7 +346,8 @@ class BPStatCLI:
         wide: bool = False,
         tidy: bool = False,
     ) -> str:
-        """Write observations to a Parquet file (``bpstat to-parquet PATH IDS...``).
+        """
+        This method writes observations to a Parquet file (``bpstat to-parquet PATH IDS...``).
 
         Args:
             output: Destination ``.parquet`` path.
@@ -362,7 +382,8 @@ class BPStatCLI:
         tidy: bool = False,
         lookback_days: int = DEFAULT_LOOKBACK_DAYS,
     ) -> str:
-        """Incrementally update a long-format CSV in place.
+        """
+        This method incrementally updates a long-format CSV in place.
 
         Args:
             path: The CSV to create or extend.
@@ -394,7 +415,8 @@ class BPStatCLI:
         dimensions: bool = False,
         tidy: bool = False,
     ) -> str:
-        """Print (as CSV) only the observations newer than those in a CSV.
+        """
+        This method prints (as CSV) only the observations newer than those in a CSV.
 
         Args:
             existing: A CSV previously written by this library.
@@ -414,7 +436,8 @@ class BPStatCLI:
 
 
 def main(argv: list[str] | None = None) -> Any:
-    """Run the CLI and return the subcommand's value.
+    """
+    This function runs the CLI and returns the subcommand's value.
 
     The ``bpstat`` console script calls :func:`cli` instead, which drops this
     return value so a successful command exits 0.
@@ -445,7 +468,8 @@ def main(argv: list[str] | None = None) -> Any:
 
 
 def cli() -> None:
-    """Entry point for the ``bpstat`` console script.
+    """
+    This function is the entry point for the ``bpstat`` console script.
 
     The generated console script calls ``sys.exit(cli())``. Passing
     :func:`main`'s return value there would make Python print it to stderr a

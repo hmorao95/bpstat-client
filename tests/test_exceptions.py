@@ -1,20 +1,24 @@
-"""Tests for the exception types in :mod:`bpstat.exceptions`."""
+"""This module tests the exception types in :mod:`bpstat.exceptions`."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import pytest
+import pytest  # For parametrised cases
 
-from bpstat.exceptions import BPStatError, BPStatHTTPError, SeriesNotFoundError
+from bpstat.exceptions import (
+    BPStatError,  # For the base error under test
+    BPStatHTTPError,  # For the HTTP error under test
+    SeriesNotFoundError,  # For the missing-series error under test
+)
 
 
 @pytest.mark.parametrize("error_type", [BPStatHTTPError, SeriesNotFoundError])
 def test_errors_derive_from_base(error_type):
-    """Every package error can be caught as :class:`BPStatError`."""
+    """This function checks that every package error can be caught as :class:`BPStatError`."""
     assert issubclass(error_type, BPStatError)
 
 
 def test_http_error_keeps_context():
-    """The status code and URL stay available, and the detail is appended."""
+    """This function checks that the status code and URL stay available, and the detail is appended."""
     error = BPStatHTTPError(404, "https://example.test/x", "not here")
 
     assert error.status_code == 404
@@ -25,12 +29,12 @@ def test_http_error_keeps_context():
 
 
 def test_http_error_without_detail():
-    """Without a body detail the message has no dangling separator."""
+    """This function checks that without a body detail the message has no dangling separator."""
     assert str(BPStatHTTPError(500, "u")) == "BPstat request to u failed [500]"
 
 
 def test_series_not_found_keeps_id():
-    """The missing series id is kept on the error and named in the message."""
+    """This function checks that the missing series id is kept on the error and named in the message."""
     error = SeriesNotFoundError(12345)
 
     assert error.series_id == 12345

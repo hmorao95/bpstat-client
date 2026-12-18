@@ -1,19 +1,20 @@
-"""Typed data models for BPstat API resources.
+"""
+This module provides typed data models for BPstat API resources.
 
 These are thin, immutable views over the JSON returned by the BPstat REST API.
 Each model keeps the raw payload in :attr:`raw` so callers can reach fields that
 are not surfaced as attributes.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-from dataclasses import dataclass, field
-from typing import Any
+from dataclasses import dataclass, field  # For the frozen models and their fields
+from typing import Any  # For the loose raw payload type
 
 
 @dataclass(frozen=True, slots=True)
 class Domain:
-    """A BPstat statistical domain (a top-level thematic grouping of series)."""
+    """This class is a BPstat statistical domain (a top-level thematic grouping of series)."""
 
     id: int
     label: str
@@ -27,7 +28,8 @@ class Domain:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Domain:
-        """Build a :class:`Domain` from an API payload.
+        """
+        This method builds a :class:`Domain` from an API payload.
 
         Args:
             data: A single domain object from ``/domains/``.
@@ -54,7 +56,7 @@ class Domain:
 
 @dataclass(frozen=True, slots=True)
 class Dataset:
-    """A dataset that groups series sharing the same dimensional structure."""
+    """This class is a dataset that groups series sharing the same dimensional structure."""
 
     id: str
     label: str
@@ -64,7 +66,8 @@ class Dataset:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any], domain_id: int) -> Dataset:
-        """Build a :class:`Dataset` from an API payload.
+        """
+        This method builds a :class:`Dataset` from an API payload.
 
         Args:
             data: A single dataset object from ``/domains/{id}/datasets/``.
@@ -86,7 +89,7 @@ class Dataset:
 
 @dataclass(frozen=True, slots=True)
 class Series:
-    """Metadata describing a single BPstat time series."""
+    """This class holds the metadata describing a single BPstat time series."""
 
     id: int
     label: str
@@ -99,7 +102,8 @@ class Series:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Series:
-        """Build a :class:`Series` from an API payload.
+        """
+        This method builds a :class:`Series` from an API payload.
 
         Args:
             data: A single series object from ``/series/``.
@@ -122,6 +126,6 @@ class Series:
 
     @property
     def primary_domain_id(self) -> int | None:
-        """The first domain id, or ``None`` when the series has none."""
+        """This method returns the first domain id, or ``None`` when the series has none."""
         # Observations are fetched under one domain; the first is the canonical one.
         return self.domain_ids[0] if self.domain_ids else None

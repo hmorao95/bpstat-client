@@ -1,29 +1,34 @@
-"""Tests for the library's logging and the CLI's ``--log-level`` / ``--log-file``.
+"""
+This module tests the library's logging and the CLI's ``--log-level`` / ``--log-file``.
 
 HTTP is mocked with ``responses`` and log files live under ``tmp_path``, so
 nothing touches the network or the home directory.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import logging
-from typing import TYPE_CHECKING, Any
+import logging  # For the package logger and log levels
+from typing import TYPE_CHECKING, Any  # For the type-checking guard and loose types
 
-import colorlog
-import pytest
-import responses
+import colorlog  # For recognising the coloured console formatter
+import pytest  # For log capture and fixtures
+import responses  # For mocking the HTTP API
 
-from bpstat import BPStatClient
-from bpstat.cli import _CLI_HANDLER_FLAG, _configure_logging, main
+from bpstat import BPStatClient  # For the client under test
+from bpstat.cli import (
+    _CLI_HANDLER_FLAG,  # For finding the CLI's handlers
+    _configure_logging,  # For the logging set-up under test
+    main,  # For running commands
+)
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from pathlib import Path  # For annotating the temporary folder
 
 
 def _mock_observations(
     base_url: str, meta: dict[str, Any], cube: dict[str, Any]
 ) -> None:
-    """Register the metadata and observation endpoints for one series."""
+    """This function registers the metadata and observation endpoints for one series."""
     responses.get(f"{base_url}/series/", json=[meta])
     responses.get(f"{base_url}/domains/10/datasets/abc123/", json=cube)
 
@@ -34,7 +39,7 @@ def _mock_observations(
 
 
 def test_library_is_silent_by_default() -> None:
-    """Importing the package only attaches a NullHandler to its logger."""
+    """This function checks that importing the package only attaches a NullHandler to its logger."""
     log = logging.getLogger("bpstat")
     assert any(isinstance(h, logging.NullHandler) for h in log.handlers)
 
@@ -43,7 +48,7 @@ def test_library_is_silent_by_default() -> None:
 def test_request_and_status_are_logged(
     base_url: str, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Each GET logs the path, the query, the HTTP status and the elapsed time."""
+    """This function checks that each GET logs the path, the query, the HTTP status and the elapsed time."""
     responses.get(f"{base_url}/domains/", json=[])
     with caplog.at_level(logging.DEBUG, logger="bpstat"):
         BPStatClient().get_domains()
@@ -58,7 +63,7 @@ def test_get_observations_logs_summary(
     jsonstat_payload: dict[str, Any],
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """get_observations logs each series at DEBUG and a summary at INFO."""
+    """This function checks that get_observations logs each series at DEBUG and a summary at INFO."""
     _mock_observations(base_url, series_meta, jsonstat_payload)
     with caplog.at_level(logging.DEBUG, logger="bpstat"):
         BPStatClient().get_observations(88877)
@@ -75,7 +80,7 @@ def test_to_csv_logs_the_write(
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Exporting a file logs the row count and path at INFO."""
+    """This function checks that exporting a file logs the row count and path at INFO."""
     _mock_observations(base_url, series_meta, jsonstat_payload)
     path = tmp_path / "vat.csv"
     with caplog.at_level(logging.INFO, logger="bpstat"):
@@ -91,7 +96,7 @@ def test_update_csv_logs_each_outcome(
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """update_csv logs creating the file, then finding nothing new."""
+    """This function checks that update_csv logs creating the file, then finding nothing new."""
     _mock_observations(base_url, series_meta, jsonstat_payload)
     path = tmp_path / "tax.csv"
     client = BPStatClient()
@@ -110,7 +115,7 @@ def test_update_csv_logs_the_upsert(
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """When new observations arrive, update_csv logs how many it upserted."""
+    """This function checks that when new observations arrive, update_csv logs how many it upserted."""
     _mock_observations(base_url, series_meta, jsonstat_payload)
     path = tmp_path / "tax.csv"
     path.write_text(
@@ -129,13 +134,13 @@ def test_update_csv_logs_the_upsert(
 
 
 def test_configure_logging_rejects_unknown_level() -> None:
-    """A misspelled level is a clear error, not a silent default."""
+    """This function checks that a misspelled level is a clear error, not a silent default."""
     with pytest.raises(ValueError, match="log_level must be one of"):
         _configure_logging("loud")
 
 
 def test_configure_logging_does_not_stack_handlers() -> None:
-    """Reconfiguring replaces the CLI handlers instead of adding more."""
+    """This function checks that reconfiguring replaces the CLI handlers instead of adding more."""
     _configure_logging("INFO")
     _configure_logging("DEBUG")
     log = logging.getLogger("bpstat")
@@ -147,7 +152,7 @@ def test_configure_logging_does_not_stack_handlers() -> None:
 def test_configure_logging_console_goes_to_stderr(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Console log lines go to stderr so stdout stays pipeable."""
+    """This function checks that console log lines go to stderr so stdout stays pipeable."""
     _configure_logging("INFO")
     logging.getLogger("bpstat").info("hello from the log")
     captured = capsys.readouterr()
@@ -156,7 +161,7 @@ def test_configure_logging_console_goes_to_stderr(
 
 
 def test_configure_logging_file_gets_debug(tmp_path: Path) -> None:
-    """The log file records DEBUG lines even when the console is quieter."""
+    """This function checks that the log file records DEBUG lines even when the console is quieter."""
     log_file = tmp_path / "run.log"
     _configure_logging("WARNING", str(log_file))
     logging.getLogger("bpstat").debug("detail for the file")
@@ -180,7 +185,7 @@ def test_configure_logging_file_gets_debug(tmp_path: Path) -> None:
 def test_cli_log_level_flag(
     command: list[str], base_url: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """--log-level works before or after the subcommand."""
+    """This function checks that --log-level works before or after the subcommand."""
     responses.get(f"{base_url}/domains/", json=[{"id": 1, "label": "x"}])
     assert main(command) == {1: "x"}
     assert logging.getLogger("bpstat").level == logging.INFO
@@ -195,7 +200,7 @@ def test_cli_is_quiet_by_default(
     jsonstat_payload: dict[str, Any],
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Without --log-level the CLI prints no log lines (WARNING threshold)."""
+    """This function checks that without --log-level the CLI prints no log lines (WARNING threshold)."""
     _mock_observations(base_url, series_meta, jsonstat_payload)
     main(["observations", "88877"])
     assert "Fetched" not in capsys.readouterr().err
@@ -208,7 +213,7 @@ def test_cli_log_file_gets_the_run(
     jsonstat_payload: dict[str, Any],
     tmp_path: Path,
 ) -> None:
-    """--log-file appends the full DEBUG log of a command."""
+    """This function checks that --log-file appends the full DEBUG log of a command."""
     _mock_observations(base_url, series_meta, jsonstat_payload)
     log_file = tmp_path / "bpstat.log"
     main(["observations", "88877", "--log-file", str(log_file)])
@@ -219,7 +224,7 @@ def test_cli_log_file_gets_the_run(
 
 @responses.activate
 def test_main_writes_traceback_to_log_file(base_url: str, tmp_path: Path) -> None:
-    """On an expected error the log file keeps the full traceback."""
+    """This function checks that on an expected error the log file keeps the full traceback."""
     responses.get(f"{base_url}/domains/", status=500, body="boom")
     log_file = tmp_path / "bpstat.log"
     with pytest.raises(SystemExit):
@@ -230,7 +235,7 @@ def test_main_writes_traceback_to_log_file(base_url: str, tmp_path: Path) -> Non
 
 
 def test_log_file_has_no_color_codes(tmp_path: Path) -> None:
-    """A traceback colored on the console reaches the log file without ANSI codes."""
+    """This function checks that a traceback colored on the console reaches the log file without ANSI codes."""
     log_file = tmp_path / "color.log"
     _configure_logging("DEBUG", str(log_file))
     log = logging.getLogger("bpstat")

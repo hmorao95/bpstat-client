@@ -1,16 +1,16 @@
 """
-Bank of Portugal BPstat API Data Extraction Script - Type-Safe Version
+This module is the Bank of Portugal BPstat API data extraction script (type-safe version).
 Series IDs: 88900, 88899, 88878, 88877.
 
 """
 
-import json
-import pathlib
-import traceback
-from typing import Any, cast
+import json  # For saving the raw debug payload
+import pathlib  # For the debug file path
+import traceback  # For printing a failure's traceback
+from typing import Any, cast  # For loose JSON types and casts
 
-import pandas as pd
-import requests
+import pandas as pd  # For the DataFrames the script builds
+import requests  # For the HTTP requests to BPstat
 
 # Configuration
 BPSTAT_API_URL: str = "https://bpstat.bportugal.pt/data/v1"
@@ -23,7 +23,7 @@ def parse_jsonstat(
     series_label: str | None = None,
 ) -> pd.DataFrame:
     """
-    Parse JSON-stat format to pandas DataFrame with full type annotations.
+    This function parses JSON-stat format to pandas DataFrame with full type annotations.
 
     Parameters:
     -----------
@@ -160,7 +160,7 @@ def parse_jsonstat(
 
 def debug_response_structure(data: Any) -> None:
     """
-    Debug function to understand the response structure.
+    This function prints the response structure, to help debugging.
 
     Parameters:
     -----------
@@ -180,7 +180,7 @@ def debug_response_structure(data: Any) -> None:
 
 def get_series_metadata(series_ids: list[int]) -> list[dict[str, Any]]:
     """
-    Fetch metadata for specified series.
+    This function fetches metadata for specified series.
 
     Parameters:
     -----------
@@ -204,7 +204,7 @@ def get_series_metadata(series_ids: list[int]) -> list[dict[str, Any]]:
 
 def fetch_series_observations(series_info: dict[str, Any]) -> pd.DataFrame | None:
     """
-    Fetch observations for a single series.
+    This function fetches observations for a single series.
 
     Parameters:
     -----------
@@ -266,7 +266,7 @@ def fetch_series_observations(series_info: dict[str, Any]) -> pd.DataFrame | Non
 
 def create_summary_statistics(combined_df: pd.DataFrame) -> None:
     """
-    Create and display summary statistics for extracted data.
+    This function creates and displays summary statistics for extracted data.
 
     Parameters:
     -----------
@@ -287,7 +287,7 @@ def create_summary_statistics(combined_df: pd.DataFrame) -> None:
 
 def extract_bpstat_series() -> None:
     """
-    Main function to extract series data from BPstat API.
+    This function extracts the series data from the BPstat API.
 
     This function orchestrates the entire extraction process:
     1. Fetches series metadata
@@ -342,7 +342,7 @@ def extract_bpstat_series() -> None:
 
 
 def main() -> None:
-    """Entry point for the script."""
+    """This function is the entry point for the script."""
     extract_bpstat_series()
 
 

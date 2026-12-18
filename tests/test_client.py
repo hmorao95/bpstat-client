@@ -1,29 +1,33 @@
-"""Tests for :class:`bpstat.BPStatClient` using mocked HTTP responses.
+"""
+This module tests :class:`bpstat.BPStatClient` using mocked HTTP responses.
 
 Every network call is intercepted with the ``responses`` library, so the suite
 runs fully offline and deterministically.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import json
-from typing import TYPE_CHECKING
-from urllib.parse import parse_qs, urlparse
+import json  # For a non-JSON error body
+from typing import TYPE_CHECKING  # For the type-checking guard
+from urllib.parse import parse_qs, urlparse  # For the series ids a request asked for
 
-import pytest
-import requests
-import responses
+import pytest  # For raises and fixtures
+import requests  # For a caller-supplied session
+import responses  # For mocking the HTTP API
 
-from bpstat import BPStatClient, SeriesNotFoundError
-from bpstat.exceptions import BPStatHTTPError
+from bpstat import (
+    BPStatClient,  # For the client under test
+    SeriesNotFoundError,  # For checking unknown series ids
+)
+from bpstat.exceptions import BPStatHTTPError  # For checking HTTP errors
 
 if TYPE_CHECKING:
-    from typing import Any
+    from typing import Any  # For loose client options
 
 
 @responses.activate
 def test_get_domains_parses_models(base_url):
-    """``get_domains`` maps each JSON object to a :class:`Domain`."""
+    """This function checks that ``get_domains`` maps each JSON object to a :class:`Domain`."""
     responses.get(
         f"{base_url}/domains/",
         json=[{"id": 10, "label": "Public finance", "has_series": True}],
@@ -38,7 +42,7 @@ def test_get_domains_parses_models(base_url):
 
 @responses.activate
 def test_get_datasets_injects_domain_id(base_url):
-    """``get_datasets`` stamps the owning ``domain_id`` onto each dataset."""
+    """This function checks that ``get_datasets`` stamps the owning ``domain_id`` onto each dataset."""
     responses.get(
         f"{base_url}/domains/10/datasets/",
         json=[{"id": "abc123", "label": "Budget outturn", "num_series": 5}],
@@ -53,7 +57,7 @@ def test_get_datasets_injects_domain_id(base_url):
 
 @responses.activate
 def test_get_series_accepts_single_id(base_url, series_meta):
-    """A scalar id is normalised into a one-element request and result."""
+    """This function checks that a scalar id is normalised into a one-element request and result."""
     responses.get(f"{base_url}/series/", json=[series_meta])
 
     series = BPStatClient().get_series(88877)
@@ -65,7 +69,7 @@ def test_get_series_accepts_single_id(base_url, series_meta):
 
 @responses.activate
 def test_get_series_one(base_url, series_meta):
-    """``get_series_one`` returns the record whose id matches the request."""
+    """This function checks that ``get_series_one`` returns the record whose id matches the request."""
     responses.get(f"{base_url}/series/", json=[series_meta])
 
     series = BPStatClient().get_series_one(88877)
@@ -76,7 +80,7 @@ def test_get_series_one(base_url, series_meta):
 
 @responses.activate
 def test_get_series_one_missing_raises(base_url):
-    """An empty metadata response surfaces as :class:`SeriesNotFoundError`."""
+    """This function checks that an empty metadata response surfaces as :class:`SeriesNotFoundError`."""
     responses.get(f"{base_url}/series/", json=[])
 
     with pytest.raises(SeriesNotFoundError):
@@ -85,7 +89,7 @@ def test_get_series_one_missing_raises(base_url):
 
 @responses.activate
 def test_get_observations_happy_path(base_url, series_meta, jsonstat_payload):
-    """Metadata is resolved, then the cube is fetched and tidied."""
+    """This function checks that metadata is resolved, then the cube is fetched and tidied."""
     responses.get(f"{base_url}/series/", json=[series_meta])
     responses.get(f"{base_url}/domains/10/datasets/abc123/", json=jsonstat_payload)
 
@@ -102,17 +106,17 @@ def test_get_observations_happy_path(base_url, series_meta, jsonstat_payload):
 
 
 def _requested_ids(url):
-    """Return the ``series_ids`` a request URL asked for."""
+    """This function returns the ``series_ids`` a request URL asked for."""
     return parse_qs(urlparse(url).query)["series_ids"][0].split(",")
 
 
 @responses.activate
 def test_get_series_requests_at_most_100_ids_at_a_time(base_url, series_meta):
-    """More than 100 ids go out in chunks of 100 (the API's limit), combined."""
+    """This function checks that more than 100 ids go out in chunks of 100 (the API's limit), combined."""
     ids = list(range(1, 251))
 
     def reply(request):
-        """Echo one metadata record per requested id, rejecting long lists."""
+        """This function echoes one metadata record per requested id, rejecting long lists."""
         requested = _requested_ids(request.url)
         if len(requested) > 100:
             return 400, {}, '{"detail": "no more than 100 elements"}'
@@ -132,7 +136,7 @@ def test_get_series_requests_at_most_100_ids_at_a_time(base_url, series_meta):
 def test_get_observations_multiple_series(
     base_url, series_meta, series_meta_2, jsonstat_payload
 ):
-    """Two series produce one request each and are concatenated in order."""
+    """This function checks that two series produce one request each and are concatenated in order."""
     responses.get(f"{base_url}/series/", json=[series_meta, series_meta_2])
     # Both series share dataset ``abc123``; each still triggers its own fetch.
     responses.get(f"{base_url}/domains/10/datasets/abc123/", json=jsonstat_payload)
@@ -146,7 +150,7 @@ def test_get_observations_multiple_series(
 
 @responses.activate
 def test_get_observations_include_dimensions(base_url, series_meta, jsonstat_payload):
-    """The ``include_dimensions`` flag is forwarded to the parser."""
+    """This function checks that the ``include_dimensions`` flag is forwarded to the parser."""
     # Add a size-1 non-time dimension that should surface as a column.
     jsonstat_payload["id"] = ["region", "reference_date"]
     jsonstat_payload["size"] = [1, 2]
@@ -164,7 +168,7 @@ def test_get_observations_include_dimensions(base_url, series_meta, jsonstat_pay
 
 @responses.activate
 def test_get_observations_unknown_id_raises(base_url):
-    """Requesting observations for an unknown id raises before any cube fetch."""
+    """This function checks that requesting observations for an unknown id raises before any cube fetch."""
     responses.get(f"{base_url}/series/", json=[])
 
     with pytest.raises(SeriesNotFoundError):
@@ -175,7 +179,7 @@ def test_get_observations_unknown_id_raises(base_url):
 def test_get_observations_empty_returns_typed_frame(
     base_url, series_meta, jsonstat_payload
 ):
-    """When every series yields no rows, an empty typed frame is returned."""
+    """This function checks that when every series yields no rows, an empty typed frame is returned."""
     jsonstat_payload["value"] = []  # No observations at all.
     responses.get(f"{base_url}/series/", json=[series_meta])
     responses.get(f"{base_url}/domains/10/datasets/abc123/", json=jsonstat_payload)
@@ -193,7 +197,7 @@ def test_get_observations_empty_returns_typed_frame(
 
 @responses.activate
 def test_lang_parameter_is_sent(base_url):
-    """The configured language is attached to every request as ``lang``."""
+    """This function checks that the configured language is attached to every request as ``lang``."""
     responses.get(f"{base_url}/domains/", json=[])
 
     BPStatClient(lang="PT").get_domains()
@@ -203,7 +207,7 @@ def test_lang_parameter_is_sent(base_url):
 
 @responses.activate
 def test_http_error_is_wrapped(base_url):
-    """Non-2xx responses raise :class:`BPStatHTTPError` with context."""
+    """This function checks that non-2xx responses raise :class:`BPStatHTTPError` with context."""
     responses.get(f"{base_url}/domains/", status=503, body="unavailable")
 
     with pytest.raises(BPStatHTTPError) as exc:
@@ -216,7 +220,7 @@ def test_http_error_is_wrapped(base_url):
 
 @responses.activate
 def test_context_manager_closes(base_url):
-    """The client is usable as a context manager and yields itself."""
+    """This function checks that the client is usable as a context manager and yields itself."""
     responses.get(f"{base_url}/domains/", json=[])
 
     with BPStatClient() as client:
@@ -224,7 +228,7 @@ def test_context_manager_closes(base_url):
 
 
 def test_injected_session_is_not_closed():
-    """A caller-supplied session is left open when the client is closed."""
+    """This function checks that a caller-supplied session is left open when the client is closed."""
     session = requests.Session()
     client = BPStatClient(session=session)
 
@@ -237,7 +241,7 @@ def test_injected_session_is_not_closed():
 
 @responses.activate
 def test_base_url_trailing_slash_is_normalised():
-    """A trailing slash on ``base_url`` does not create a double slash."""
+    """This function checks that a trailing slash on ``base_url`` does not create a double slash."""
     custom: dict[str, Any] = {"base_url": "https://example.test/api/"}
     responses.get("https://example.test/api/domains/", json=[])
 
@@ -250,13 +254,13 @@ def test_base_url_trailing_slash_is_normalised():
 
 
 def test_repr_shows_language_and_timeout():
-    """``repr`` names the language and the timeout."""
+    """This function checks that ``repr`` names the language and the timeout."""
     with BPStatClient(lang="PT", timeout=5) as client:
         assert repr(client) == "BPStatClient(lang='PT', timeout=5)"
 
 
 def test_throttle_is_shared_by_host_and_port():
-    """Clients of one host share a budget; the port is part of the host."""
+    """This function checks that clients of one host share a budget; the port is part of the host."""
     with BPStatClient() as client:
         assert client._throttle_key() == "bpstat.bportugal.pt"
     with BPStatClient(base_url="http://localhost:8080/api/") as local:
@@ -266,7 +270,7 @@ def test_throttle_is_shared_by_host_and_port():
 
 @responses.activate
 def test_user_agent_of_a_callers_session_is_kept(base_url):
-    """A caller's own User-Agent is kept; requests' stock one is replaced."""
+    """This function checks that a caller's own User-Agent is kept; requests' stock one is replaced."""
     responses.get(f"{base_url}/domains/", json=[])
     responses.get(f"{base_url}/domains/", json=[])
     session = requests.Session()
@@ -280,7 +284,7 @@ def test_user_agent_of_a_callers_session_is_kept(base_url):
 
 @responses.activate
 def test_connection_error_keeps_its_type(base_url):
-    """A dropped connection, once retries are spent, keeps its requests type."""
+    """This function checks that a dropped connection, once retries are spent, keeps its requests type."""
     for _ in range(5):
         responses.get(f"{base_url}/domains/", body=requests.ConnectionError("down"))
     with pytest.raises(requests.ConnectionError, match="down"):

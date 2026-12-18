@@ -1,17 +1,18 @@
-"""Exception types raised by the :mod:`bpstat` package."""
+"""This module defines the exception types raised by the :mod:`bpstat` package."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
 
 class BPStatError(Exception):
-    """Base class for all errors raised by this package."""
+    """This class is the base class for all errors raised by this package."""
 
 
 class BPStatHTTPError(BPStatError):
-    """Raised when the BPstat API responds with a non-success status code."""
+    """This class is raised when the BPstat API responds with a non-success status code."""
 
     def __init__(self, status_code: int, url: str, message: str = "") -> None:
-        """Store request context alongside the human-readable message.
+        """
+        This method stores request context alongside the human-readable message.
 
         Args:
             status_code: HTTP status code returned by the API.
@@ -28,10 +29,11 @@ class BPStatHTTPError(BPStatError):
 
 
 class SeriesNotFoundError(BPStatError):
-    """Raised when a requested series id has no metadata on BPstat."""
+    """This class is raised when a requested series id has no metadata on BPstat."""
 
     def __init__(self, series_id: int) -> None:
-        """Record the missing series id.
+        """
+        This method records the missing series id.
 
         Args:
             series_id: The series identifier that could not be resolved.

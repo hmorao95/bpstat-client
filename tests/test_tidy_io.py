@@ -1,27 +1,31 @@
-"""Tests for the tidy shape, polars output, Parquet export and tidy updates."""
+"""This module tests the tidy shape, polars output, Parquet export and tidy updates."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import sys
-from typing import TYPE_CHECKING, Any
+import sys  # For hiding polars from the import system
+from typing import TYPE_CHECKING, Any  # For the type-checking guard and loose types
 
-import pandas as pd
-import polars as pl
-import pytest
-import responses
+import pandas as pd  # For dtype checks and expected frames
+import polars as pl  # For checking polars results
+import pytest  # For fixtures and raises
+import responses  # For mocking the HTTP API
 
-from bpstat import BPStatClient
-from bpstat.cli import main
-from bpstat.client import _period_start, _to_tidy
+from bpstat import BPStatClient  # For the client under test
+from bpstat.cli import main  # For running the CLI
+from bpstat.client import (
+    _period_start,  # For the period-start helper
+    _to_tidy,  # For the tidy conversion
+)
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from pathlib import Path  # For annotating the temporary folder
 
 TIDY_COLUMNS = ["date", "series_id", "value", "unit"]
 
 
 def _cube(dates: list[str], values: list[float], *, unit: str | None) -> dict[str, Any]:
-    """Build a single-series cube with Periodicity and (optionally) unit dimensions.
+    """
+    This function builds a single-series cube with Periodicity and (optionally) unit dimensions.
 
     Args:
         dates: Period-end reference dates, as BPstat stamps them.
@@ -62,7 +66,7 @@ def _mock(
     metas: list[dict[str, Any]],
     cubes: list[dict[str, Any]],
 ) -> None:
-    """Register the metadata route and one cube response per series (in order)."""
+    """This function registers the metadata route and one cube response per series (in order)."""
     responses.get(f"{base_url}/series/", json=metas)
     for cube in cubes:
         responses.get(f"{base_url}/domains/10/datasets/abc123/", json=cube)
@@ -72,7 +76,7 @@ def _mock(
 def two_series(
     base_url: str, series_meta: dict[str, Any], series_meta_2: dict[str, Any]
 ) -> None:
-    """Mock two monthly series; the second one has no unit dimension."""
+    """This function mocks two monthly series; the second one has no unit dimension."""
     _mock(
         base_url,
         [series_meta, series_meta_2],
@@ -91,7 +95,7 @@ def two_series(
 @responses.activate
 @pytest.mark.usefixtures("two_series")
 def test_tidy_columns_dtypes_and_order() -> None:
-    """tidy=True yields exactly date, series_id, value, unit, sorted."""
+    """This function checks that tidy=True yields exactly date, series_id, value, unit, sorted."""
     frame = BPStatClient().get_observations([88878, 88877], tidy=True)
 
     assert list(frame.columns) == TIDY_COLUMNS
@@ -120,7 +124,7 @@ def test_tidy_columns_dtypes_and_order() -> None:
 @responses.activate
 @pytest.mark.usefixtures("two_series")
 def test_default_output_unchanged() -> None:
-    """Without tidy the long shape is the same as before."""
+    """This function checks that without tidy the long shape is the same as before."""
     frame = BPStatClient().get_observations([88877, 88878])
     assert list(frame.columns) == [
         "series_id",
@@ -135,7 +139,7 @@ def test_default_output_unchanged() -> None:
 def test_tidy_without_periodicity_keeps_date(
     base_url: str, series_meta: dict[str, Any], jsonstat_payload: dict[str, Any]
 ) -> None:
-    """An unknown periodicity keeps the date; no unit gives <NA>."""
+    """This function checks that an unknown periodicity keeps the date; no unit gives <NA>."""
     _mock(base_url, [series_meta], [jsonstat_payload])
     frame = BPStatClient().get_observations(88877, tidy=True)
     assert frame["date"].tolist() == [
@@ -146,7 +150,7 @@ def test_tidy_without_periodicity_keeps_date(
 
 
 def test_tidy_empty_frame_has_columns() -> None:
-    """An empty result still has the tidy columns."""
+    """This function checks that an empty result still has the tidy columns."""
     empty = pd.DataFrame(
         columns=["series_id", "series_label", "reference_date", "value"]
     )
@@ -168,19 +172,19 @@ def test_tidy_empty_frame_has_columns() -> None:
     ],
 )
 def test_period_start(periodicity: str | None, expected: str) -> None:
-    """Period-end dates map to their period start for each periodicity."""
+    """This function checks that period-end dates map to their period start for each periodicity."""
     dates = pd.Series(pd.to_datetime(["2020-06-30"]))
     assert _period_start(dates, periodicity).iloc[0] == pd.Timestamp(expected)
 
 
 def test_period_start_second_half() -> None:
-    """A second-half date maps to 1 July."""
+    """This function checks that a second-half date maps to 1 July."""
     dates = pd.Series(pd.to_datetime(["2020-12-31"]))
     assert _period_start(dates, "Semestral").iloc[0] == pd.Timestamp("2020-07-01")
 
 
 def test_tidy_rejects_wide_and_dimensions() -> None:
-    """Tidy cannot be combined with wide or include_dimensions."""
+    """This function checks that tidy cannot be combined with wide or include_dimensions."""
     client = BPStatClient()
     with pytest.raises(ValueError, match="tidy=True cannot"):
         client.get_observations(1, tidy=True, wide=True)
@@ -196,7 +200,7 @@ def test_tidy_rejects_wide_and_dimensions() -> None:
 @responses.activate
 @pytest.mark.usefixtures("two_series")
 def test_as_polars() -> None:
-    """as_polars returns a polars frame with the same columns (tidy too)."""
+    """This function checks that as_polars returns a polars frame with the same columns (tidy too)."""
     client = BPStatClient()
     frame = client.get_observations(88877, as_polars=True)
     assert isinstance(frame, pl.DataFrame)
@@ -209,7 +213,7 @@ def test_as_polars() -> None:
 @responses.activate
 @pytest.mark.usefixtures("two_series")
 def test_as_polars_missing(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Without polars, the error says how to install the extra."""
+    """This function checks that without polars, the error says how to install the extra."""
     monkeypatch.setitem(sys.modules, "polars", None)
     with pytest.raises(ImportError, match=r"bpstat-client\[polars\]"):
         BPStatClient().get_observations(88877, as_polars=True)
@@ -228,7 +232,7 @@ def test_to_parquet_round_trip(
     tmp_path: Path,
     tidy: bool,
 ) -> None:
-    """Reading the Parquet file back gives the same frame."""
+    """This function checks that reading the Parquet file back gives the same frame."""
     cube = _cube(["2020-01-31", "2020-02-29"], [1.0, 2.0], unit="EUR")
     _mock(base_url, [series_meta], [cube, cube])
     client = BPStatClient()
@@ -241,7 +245,7 @@ def test_to_parquet_round_trip(
 def test_to_parquet_wide(
     base_url: str, series_meta: dict[str, Any], tmp_path: Path
 ) -> None:
-    """Wide frames get string column names so Parquet accepts them."""
+    """This function checks that wide frames get string column names so Parquet accepts them."""
     _mock(base_url, [series_meta], [_cube(["2020-01-31"], [1.0], unit="EUR")])
     path = BPStatClient().to_parquet(tmp_path / "w.parquet", 88877, wide=True)
     assert list(pd.read_parquet(path).columns) == ["reference_date", "88877"]
@@ -256,7 +260,7 @@ def test_to_parquet_wide(
 def test_update_csv_tidy(
     base_url: str, series_meta: dict[str, Any], tmp_path: Path
 ) -> None:
-    """First run, append-only-new, idempotent rerun, CSV dtype round-trip."""
+    """This function checks the first run, appending only new rows, an idempotent rerun and the CSV dtype round-trip."""
     short = _cube(["2020-01-31"], [1.0], unit="EUR")
     full = _cube(["2020-01-31", "2020-02-29"], [1.0, 2.0], unit="EUR")
     responses.get(f"{base_url}/series/", json=[series_meta])
@@ -287,7 +291,7 @@ def test_update_csv_tidy(
 def test_update_csv_tidy_upserts_revisions(
     base_url: str, series_meta: dict[str, Any], tmp_path: Path
 ) -> None:
-    """A revised tidy value overwrites the stored row instead of being dropped."""
+    """This function checks that a revised tidy value overwrites the stored row instead of being dropped."""
     before = _cube(["2020-01-31", "2020-02-29"], [1.0, 2.0], unit="EUR")
     after = _cube(["2020-01-31", "2020-02-29"], [1.0, 2.5], unit="EUR")
     responses.get(f"{base_url}/series/", json=[series_meta])
@@ -306,7 +310,7 @@ def test_update_csv_tidy_upserts_revisions(
 
 
 def test_load_existing_tidy_requires_date(tmp_path: Path) -> None:
-    """A long-shape file passed with tidy=True is rejected clearly."""
+    """This function checks that a long-shape file passed with tidy=True is rejected clearly."""
     csv = tmp_path / "long.csv"
     pd.DataFrame({"series_id": [1], "reference_date": ["2020-01-31"]}).to_csv(
         csv, index=False
@@ -324,7 +328,7 @@ def test_load_existing_tidy_requires_date(tmp_path: Path) -> None:
 def test_cli_tidy_parquet_and_update_csv(
     base_url: str, series_meta: dict[str, Any], tmp_path: Path
 ) -> None:
-    """--tidy, to-parquet and update-csv --tidy through the Fire CLI."""
+    """This function checks --tidy, to-parquet and update-csv --tidy through the Fire CLI."""
     cube = _cube(["2020-01-31", "2020-02-29"], [1.0, 2.0], unit="EUR")
     _mock(base_url, [series_meta], [cube])
 

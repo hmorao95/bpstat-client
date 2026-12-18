@@ -1,4 +1,5 @@
-"""Parsing helpers for the JSON-stat 2.0 payloads returned by BPstat.
+"""
+This module provides parsing helpers for the JSON-stat 2.0 payloads returned by BPstat.
 
 BPstat serves observations in `JSON-stat 2.0 <https://json-stat.org/>`_. Values
 are stored in a single flat array; the position of each value encodes its
@@ -7,21 +8,22 @@ varies fastest). This module unrolls that cube into a tidy long-format
 :class:`pandas.DataFrame`.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any  # For the type-checking guard and loose types
 
-import pandas as pd
+import pandas as pd  # For the long-format frames built here
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping  # For annotating JSON mappings
 
 # Dimension ids that BPstat uses for the time axis, in priority order.
 _DATE_DIM_CANDIDATES = ("reference_date", "REF_DATE", "TIME_PERIOD", "time")
 
 
 def _category_index_to_key(category: Mapping[str, Any]) -> dict[int, str]:
-    """Map each positional index of a dimension to its category key.
+    """
+    This function maps each positional index of a dimension to its category key.
 
     JSON-stat allows ``category.index`` to be either an object mapping keys to
     positions, or an array of keys. Both are normalised here to
@@ -42,7 +44,12 @@ def _category_index_to_key(category: Mapping[str, Any]) -> dict[int, str]:
 
 
 def _category_labels(category: Mapping[str, Any]) -> dict[str, str]:
-    """Return the ``{key: human label}`` mapping for a dimension category."""
+    """
+    This function returns the ``{key: human label}`` mapping for a dimension category.
+
+    Returns:
+        The category's labels by key, or an empty dict when it has none.
+    """
     labels = category.get("label", {})
     return dict(labels) if isinstance(labels, dict) else {}
 
@@ -50,7 +57,8 @@ def _category_labels(category: Mapping[str, Any]) -> dict[str, str]:
 def _normalise_values(
     raw_values: list[float | None] | dict[str, float | None],
 ) -> list[tuple[int, float | None]]:
-    """Return ``(flat_index, value)`` pairs for either JSON-stat encoding.
+    """
+    This function returns ``(flat_index, value)`` pairs for either JSON-stat encoding.
 
     JSON-stat allows ``value`` to be a dense array or a sparse object keyed by
     the (stringified) flat index. Both are normalised so callers stay agnostic
@@ -71,7 +79,8 @@ def _build_position_labels(
     dim_ids: list[str],
     dimensions: dict[str, Any],
 ) -> dict[str, dict[int, str]]:
-    """Pre-compute, per dimension, the ``{position: label}`` lookup.
+    """
+    This function pre-computes, per dimension, the ``{position: label}`` lookup.
 
     Args:
         dim_ids: Dimension ids in cube order.
@@ -100,7 +109,8 @@ def _cube_to_rows(
     *,
     include_dimensions: bool,
 ) -> list[dict[str, Any]]:
-    """Unroll each non-null observation into a flat row dict.
+    """
+    This function unrolls each non-null observation into a flat row dict.
 
     Args:
         value_items: ``(flat_index, value)`` pairs from :func:`_normalise_values`.
@@ -139,7 +149,8 @@ def jsonstat_to_dataframe(
     *,
     include_dimensions: bool = False,
 ) -> pd.DataFrame:
-    """Convert a JSON-stat 2.0 dataset into a long-format DataFrame.
+    """
+    This function converts a JSON-stat 2.0 dataset into a long-format DataFrame.
 
     Args:
         data: The decoded JSON-stat payload (a ``version == "2.0"`` object).
@@ -189,7 +200,8 @@ def jsonstat_to_dataframe(
 
 
 def _decode_coordinates(flat_idx: int, sizes: list[int]) -> list[int]:
-    """Convert a flat array index into per-dimension positions (row-major).
+    """
+    This function converts a flat array index into per-dimension positions (row-major).
 
     Args:
         flat_idx: The index into the JSON-stat ``value`` array.
