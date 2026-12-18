@@ -33,7 +33,7 @@ Layout:
   for provenance and is excluded from ruff.
 
 Shared plumbing comes from [`wrapkit`](https://github.com/hmorao95/wrapkit),
-from PyPI (`wrapkit>=0.8,<0.9` in `pyproject.toml`): the client base class
+from PyPI (`wrapkit>=0.9,<0.10` in `pyproject.toml`): the client base class
 (`wrapkit.client.BaseClient`), the package logger, CLI logging and the
 plain log-file formatter, the CLI runner (`main()` calls `wrapkit.cli.run`,
 which returns the subcommand's value and masks secrets in error output), the
