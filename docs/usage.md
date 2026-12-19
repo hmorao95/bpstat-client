@@ -97,7 +97,11 @@ each series, re-check the observations from `lookback_days` (730, two years, by
 default) before its latest stored date. New dates are appended and values Banco
 de Portugal has revised overwrite the stored ones; older stored history is left
 as it is. Series not yet in the file are extracted in full; if nothing is new or
-revised, the file is not touched.
+revised, the file is not touched. The update is wrapkit's `update_frame`: the
+file has the same bytes on every run (`\n` line endings), rows re-fetched in the
+window carry the fetched series label, and a stored file with other columns
+(say, `include_dimensions` switched on or off) raises
+`wrapkit.incremental.SchemaChangeError` instead of mixing rows.
 
 ```python
 from bpstat import BPStatClient

@@ -38,7 +38,8 @@ from PyPI (`wrapkit>=0.11,<0.12` in `pyproject.toml`): the client base class
 plain log-file formatter, the CLI runner (`main()` calls `wrapkit.cli.run`,
 which returns the subcommand's value and masks secrets in error output), the
 CLI's text and boolean-flag helpers, the tidy
-shape's column order/dtypes/sort, polars conversion and CSV/Parquet writing. Fix
+shape's column order/dtypes/sort, polars conversion, CSV/Parquet writing and
+the update behind `update_csv` (`wrapkit.incremental.update_frame`). Fix
 shared bugs there, release it to PyPI, then raise the bound
 here. These stay here: the inclusive end-of-period
 date filter and the period-start rule; Excel export (`_write_excel` in

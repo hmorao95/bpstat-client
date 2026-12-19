@@ -264,7 +264,11 @@ everything into your result each run:
 history, later runs append the new month(s) and also pick up Banco de Portugal
 revisions. For each series it re-checks the observations from `lookback_days`
 (730, two years, by default) before the last stored date and overwrites stored
-values that have changed; older stored history is left as it is.
+values that have changed; older stored history is left as it is. The update
+is wrapkit's `update_frame`: the file has the same bytes on every run (`\n`
+line endings), rows re-fetched in the window carry the fetched series label,
+and a stored file with other columns (say, `include_dimensions` switched on or
+off) raises `wrapkit.incremental.SchemaChangeError` instead of mixing rows.
 
 ```python
 from bpstat import BPStatClient

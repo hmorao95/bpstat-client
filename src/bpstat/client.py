@@ -34,10 +34,7 @@ from wrapkit.http import (
     RateLimit,  # For BPstat's rate limit
     RetryPolicy,  # For the default retry policy
 )
-from wrapkit.incremental import (
-    select_new,  # For picking new and revised rows
-    upsert,  # For merging fresh rows into an extract
-)
+from wrapkit.incremental import update_frame  # For updating a stored CSV in place
 from wrapkit.io import write_frame  # For writing CSV files
 from wrapkit.log import package_logger  # For the package logger
 
@@ -657,7 +654,10 @@ class BPStatClient(BaseClient):
         rows are upserted on series and date: new dates are appended and
         revised values overwrite the stored ones; older history is kept as
         stored. Series not yet in the file are added in full. The file is left
-        untouched when nothing is new or revised.
+        untouched when nothing is new or revised. The update is wrapkit's
+        ``update_frame``, which writes the file with the same bytes on every
+        run. A stored file with other columns (``include_dimensions`` switched
+        on or off) raises ``wrapkit.incremental.SchemaChangeError``.
 
         Args:
             path: The CSV file to create or update.
@@ -691,37 +691,30 @@ class BPStatClient(BaseClient):
             tidy=tidy,
             lookback_days=lookback_days,
         )
-        keys = ["series_id", date_col]
         # A changed unit label is a revision too (only the tidy shape has one).
-        values = ["value", "unit"] if tidy else ["value"]
-        changed = select_new(fresh, existing_df, keys, values, date_cols=[date_col])
-        if changed.empty and existing is not None:
-            # Nothing new or revised and the file exists: leave it as-is.
+        # Long series ids are integers and sort as numbers; tidy ones are
+        # strings and sort as text.
+        result = update_frame(
+            csv_path,
+            fresh,
+            ["series_id", date_col],
+            value_cols=["value", "unit"] if tidy else ["value"],
+            number_cols=["value"],
+            date_cols=[date_col],
+            numeric_cols=[] if tidy else ["series_id"],
+        )
+        if result.created:
+            _log.info("Created %s with %d rows", csv_path, result.rows)
+        elif not result.written:
             _log.info("%s is already up to date", csv_path)
-            return changed
-        if existing_df.empty:
-            combined = changed.sort_values(keys).reset_index(drop=True)
-        else:
-            # The fresh row wins on a key clash. Long series ids are integers
-            # and sort as numbers; tidy ones are strings and sort as text.
-            combined = upsert(
-                existing_df,
-                changed,
-                keys,
-                date_cols=[date_col],
-                numeric_cols=[] if tidy else ["series_id"],
-            )
-        combined.to_csv(csv_path, index=False)
-        if existing is None:
-            _log.info("Created %s with %d rows", csv_path, len(combined))
         else:
             _log.info(
                 "Added or revised %d observations in %s (%d rows total)",
-                len(changed),
+                len(result.changes),
                 csv_path,
-                len(combined),
+                result.rows,
             )
-        return changed
+        return result.changes
 
     def update_observations(
         self,

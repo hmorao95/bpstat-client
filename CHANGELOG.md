@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `update_csv()` runs on wrapkit's shared update, `update_frame`, instead of
+  chaining `select_new` and `upsert` and writing with `DataFrame.to_csv`.
+  What it adds, keeps and returns is unchanged, and so are the look-back
+  window and the sort, but:
+  - the CSV is written through `wrapkit.io.write_frame`, so it has the same
+    bytes on every run and operating system (`\n` line endings; on Windows
+    the file used to have `\r\n`);
+  - when the file is rewritten, rows re-fetched inside the look-back window
+    carry the fetched series label (and dimension labels), where only new or
+    revised rows used to; a label change alone is still not a revision;
+  - a stored file with other columns (`include_dimensions` switched on or
+    off) raises `wrapkit.incremental.SchemaChangeError` and is left as it is,
+    instead of being merged into a file with mixed rows.
 - Require wrapkit 0.11 (`wrapkit>=0.11,<0.12`). Nothing changes for users of this package: 0.11 adds a shared update engine (`wrapkit.incremental.update_frame`) that a later release may use.
 - Require wrapkit 0.10 (`wrapkit>=0.10,<0.11`). Every answer the client
   receives is now recorded with its time and hashes, and the client can record
