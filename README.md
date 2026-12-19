@@ -1,8 +1,12 @@
 # bpstat-client
+*This project is independent and not affiliated with or endorsed by Banco de Portugal.*
+*It was built to make research data extraction from Banco de Portugal less burdensome and more reproducible: every request is rate-limited, logged and recorded with its provenance.*
 
 [![Tests](https://github.com/hmorao95/bpstat-client/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/bpstat-client/actions/workflows/ci.yml)
 [![Docs](https://github.com/hmorao95/bpstat-client/actions/workflows/docs.yml/badge.svg)](https://github.com/hmorao95/bpstat-client/actions/workflows/docs.yml)
 [![PyPI](https://img.shields.io/pypi/v/bpstat-client.svg)](https://pypi.org/project/bpstat-client/)
+[![Downloads](https://static.pepy.tech/badge/bpstat-client/month)](https://pepy.tech/projects/bpstat-client)
+[![GitHub release](https://img.shields.io/github/v/release/hmorao95/bpstat-client)](https://github.com/hmorao95/bpstat-client/releases)
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
