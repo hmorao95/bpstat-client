@@ -9,6 +9,7 @@ import pandas as pd  # For expected timestamps and frames
 import pytest  # For raises
 import responses  # For mocking the HTTP API
 from openpyxl import load_workbook  # For reading written Excel workbooks
+from wrapkit.incremental import SchemaChangeError  # For the column-change error
 
 from bpstat import BPStatClient  # For the client under test
 
@@ -278,6 +279,26 @@ def test_update_csv_zero_byte_file_is_a_first_run(
 
 
 @responses.activate
+def test_update_csv_refuses_other_columns(
+    base_url, series_meta, jsonstat_payload, tmp_path
+):
+    """This function checks that a stored file with other columns raises and is left as it is."""
+    _mock_one_series(base_url, series_meta, jsonstat_payload)
+    path = tmp_path / "tax.csv"
+    client = BPStatClient()
+    client.update_csv(path, [88877])
+    assert b"\r\n" not in path.read_bytes()
+    stored = pd.read_csv(path)
+    stored["note"] = "x"
+    stored.to_csv(path, index=False)
+    written = path.read_bytes()
+
+    with pytest.raises(SchemaChangeError, match="note"):
+        client.update_csv(path)
+    assert path.read_bytes() == written
+
+
+@responses.activate
 def test_update_csv_keeps_na_text(base_url, series_meta, jsonstat_payload, tmp_path):
     """This function checks that a stored label "NA" is kept as text, not read back as missing."""
     responses.get(f"{base_url}/series/", json=[series_meta])
@@ -291,11 +312,12 @@ def test_update_csv_keeps_na_text(base_url, series_meta, jsonstat_payload, tmp_p
     stored["series_label"] = "NA"
     stored.to_csv(path, index=False)
 
-    client.update_csv(path)
+    client.update_csv(path, lookback_days=0)
 
-    # The two stored rows are rewritten as read; the new March row comes after.
+    # January, outside the look-back window, is rewritten as read; the
+    # re-fetched February and the new March carry the fetched label.
     labels = pd.read_csv(path, keep_default_na=False)["series_label"].tolist()
-    assert labels[:2] == ["NA", "NA"]
+    assert labels == ["NA", "Value added tax", "Value added tax"]
 
 
 def test_update_csv_rejects_negative_lookback(tmp_path):
