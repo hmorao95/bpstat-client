@@ -143,7 +143,7 @@ class BPStatClient(BaseClient):
         Raises:
             RateLimitError: If ``requests_per_second`` is faster than
                 :data:`RATE_LIMIT` (``wrapkit.http.RateLimitError``).
-        """  # ruff: ignore[docstring-extraneous-exception] - RateLimitError propagates from wrapkit Throttle
+        """  # ruff: ignore[extraneous-docstring-exception] - RateLimitError propagates from wrapkit Throttle
         self.lang = lang
         # BaseClient owns the session (closed by close() and ``with`` when it
         # created it), the User-Agent, the timeout, the retries and the
@@ -232,7 +232,7 @@ class BPStatClient(BaseClient):
 
         Raises:
             BPStatHTTPError: If the response status is not a success code.
-        """  # ruff: ignore[docstring-extraneous-exception] - raised by _check
+        """  # ruff: ignore[extraneous-docstring-exception] - raised by _check
         # `lang` is sent on every request; caller params can override/extend it.
         query = {"lang": self.lang, **(params or {})}
         # Every call goes to the API; no answer is stored on disk.
@@ -368,7 +368,7 @@ class BPStatClient(BaseClient):
         as_polars: Literal[True],
     ) -> pl.DataFrame: ...
 
-    def get_observations(  # ruff: ignore[too-many-arguments] - keyword-only output options
+    def get_observations(  # ruff: ignore[too-many-parameters] - keyword-only output options
         self,
         series_ids: int | Iterable[int],
         *,
@@ -479,7 +479,7 @@ class BPStatClient(BaseClient):
             result = _to_wide(result)
         return _as_polars(result) if as_polars else result
 
-    def to_csv(  # ruff: ignore[too-many-arguments] - keyword-only output options
+    def to_csv(  # ruff: ignore[too-many-parameters] - keyword-only output options
         self,
         path: str | Path,
         series_ids: int | Iterable[int],
@@ -517,7 +517,7 @@ class BPStatClient(BaseClient):
         _log.info("Wrote %d rows to %s", len(frame), path)
         return len(frame)
 
-    def to_excel(  # ruff: ignore[too-many-arguments] - keyword-only output options
+    def to_excel(  # ruff: ignore[too-many-parameters] - keyword-only output options
         self,
         path: str | Path,
         series_ids: int | Iterable[int],
@@ -557,7 +557,7 @@ class BPStatClient(BaseClient):
         _log.info("Wrote %d rows to %s", len(frame), path)
         return len(frame)
 
-    def to_parquet(  # ruff: ignore[too-many-arguments] - keyword-only output options
+    def to_parquet(  # ruff: ignore[too-many-parameters] - keyword-only output options
         self,
         path: str | Path,
         series_ids: int | Iterable[int],
@@ -765,7 +765,7 @@ class BPStatClient(BaseClient):
             BPstat's dataset endpoint ignores server-side date filters, so the
             full series is fetched over the wire and trimmed client-side; the
             saving is in the rows returned/appended, not in bandwidth.
-        """  # ruff: ignore[docstring-extraneous-exception] - SeriesNotFoundError propagates from get_observations
+        """  # ruff: ignore[extraneous-docstring-exception] - SeriesNotFoundError propagates from get_observations
         existing_df = _load_existing(existing, tidy=tidy)
         date_col = _date_column(tidy=tidy)
         fresh = self._fetch_after(
