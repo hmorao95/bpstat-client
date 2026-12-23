@@ -28,6 +28,8 @@ from wrapkit.client import BaseClient  # For the shared HTTP client base
 from wrapkit.frames import (
     as_polars,  # For converting results to polars
     empty_tidy,  # For an empty tidy frame
+    period_end,  # For reading an end bound
+    period_start,  # For reading a start bound
     tidy_frame,  # For the shared tidy shape
 )
 from wrapkit.http import (
@@ -260,8 +262,10 @@ class BPStatClient(BaseClient):
         Returns:
             The datasets within ``domain_id``.
         """
+        # The answer is a JSON-stat collection: the datasets are its links.
         payload = self._get(f"/domains/{domain_id}/datasets/")
-        return [Dataset.from_dict(item, domain_id) for item in payload]
+        items = payload.get("link", {}).get("item", [])
+        return [Dataset.from_dict(item, domain_id) for item in items]
 
     # -- series metadata ---------------------------------------------------
 
@@ -387,12 +391,14 @@ class BPStatClient(BaseClient):
 
         Args:
             series_ids: A single id or an iterable of ids.
-            start: Keep only observations on or after this date (any value
-                :func:`pandas.to_datetime` accepts, e.g. ``"2000"`` or
-                ``"2000-01"``, or a compact ``"200001"`` month). ``None``
-                means no lower bound.
-            end: Keep only observations on or before this date. ``None`` means
-                no upper bound.
+            start: Keep only observations on or after this date: a year
+                (``"2000"``), a quarter (``"2000-Q1"``), a month
+                (``"2000-01"``, ``"200001"`` or ``"2000-M01"``) or a date.
+                ``None`` means no lower bound; a value that cannot be read
+                raises ``ValueError``.
+            end: Keep only observations up to the end of this year, quarter,
+                month or day, written like ``start``. ``None`` means no upper
+                bound.
             include_dimensions: Forwarded to
                 :func:`bpstat.jsonstat.jsonstat_to_dataframe`; adds one column
                 per non-time dimension. Mutually exclusive with ``wide``.
@@ -977,7 +983,8 @@ def _filter_dates(
         end: Inclusive upper bound, or ``None``.
 
     Returns:
-        The filtered frame (unchanged when both bounds are ``None``).
+        The filtered frame (unchanged when both bounds are ``None``). A bound
+        that cannot be read raises ``ValueError``.
     """
     if frame.empty or (start is None and end is None):
         return frame
@@ -986,54 +993,38 @@ def _filter_dates(
     mask = pd.Series(data=True, index=frame.index)
     if start is not None:
         # A partial `start` (e.g. "2025") resolves to the start of the period,
-        # which is already the inclusive lower bound we want.
-        # str(): a bare int such as 2025 would otherwise be read as nanoseconds
-        # since the epoch, keeping every row.
-        mask &= dates >= pd.Timestamp(_iso_month(str(start)))
+        # which is already the inclusive lower bound we want. wrapkit reads the
+        # label because pandas takes "2024-M06" for 1 January at 00:00:06.
+        # str(): the bound may be a bare int such as 2025.
+        mask &= dates >= period_start(str(start))
     if end is not None:
         # A partial `end` must expand to the *end* of its period; otherwise
         # "2025" would mean 2025-01-01 and exclude period-end-dated rows (BPstat
         # observations are stamped at month/quarter/year end).
-        mask &= dates <= _period_end(_iso_month(str(end)))
+        mask &= dates < _end_after(str(end))
     return frame[mask].reset_index(drop=True)
 
 
-def _iso_month(value: str) -> str:
+def _end_after(value: str) -> pd.Timestamp:
     """
-    This function rewrites a compact ``YYYYMM`` month as ``YYYY-MM``.
+    This function returns the exclusive upper bound of an inclusive ``end`` value.
 
-    pandas cannot parse ``"202402"`` (it is not read as February 2024), but it
-    reads ``"2024-02"``. Other values are returned unchanged.
+    A year, quarter or month ends with its last day, so ``"2025"`` gives
+    2026-01-01 and ``"2025-06"`` gives 2025-07-01. A full date covers that day,
+    so ``"2025-06-15"`` gives 2025-06-16.
 
     Args:
-        value: A date bound as given by the caller.
+        value: A year, quarter, month or date string.
 
     Returns:
-        ``value``, with a six-digit ``YYYYMM`` month rewritten as ``YYYY-MM``.
+        The first midnight after the period ``value`` names; an unreadable
+        value raises ``ValueError``.
     """
-    if len(value) == len("YYYYMM") and value.isascii() and value.isdigit():
-        return f"{value[:4]}-{value[4:]}"
-    return value
-
-
-def _period_end(value: str) -> pd.Timestamp:
-    """
-    This function expands a (possibly partial) date to the last instant of its period.
-
-    ``"2025"`` becomes ``2025-12-31 23:59:59...``, ``"2025-06"`` becomes the end
-    of June, and a full date is returned as the end of that day. Values pandas
-    cannot read as a period fall back to a plain timestamp.
-
-    Args:
-        value: A year, month, or date string.
-
-    Returns:
-        The inclusive upper bound for ``value``.
-    """
-    try:
-        return pd.Period(value).end_time
-    except (ValueError, pd.errors.OutOfBoundsDatetime):
-        return pd.Timestamp(value)
+    after = period_end(value)
+    if after > period_start(value):
+        return after
+    # wrapkit returns a full date as given; the bound includes that day.
+    return after.normalize() + pd.Timedelta(days=1)
 
 
 def _to_wide(frame: pd.DataFrame) -> pd.DataFrame:

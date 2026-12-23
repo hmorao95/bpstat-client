@@ -70,19 +70,22 @@ class Dataset:
         This method builds a :class:`Dataset` from an API payload.
 
         Args:
-            data: A single dataset object from ``/domains/{id}/datasets/``.
+            data: A single entry of the collection's ``link.item`` list from
+                ``/domains/{id}/datasets/``; its ``extension`` holds the id
+                and the number of series.
             domain_id: The owning domain id (not always echoed in the payload).
 
         Returns:
             The parsed dataset.
         """
+        extension = data["extension"]
         return cls(
             # Dataset ids are opaque hex strings; keep them as-is (as str).
-            id=str(data["id"]),
+            id=str(extension["id"]),
             label=data.get("label", ""),
             # The datasets endpoint omits the owning domain, so it is passed in.
             domain_id=domain_id,
-            num_series=int(data.get("num_series", 0)),
+            num_series=int(extension.get("num_series", 0)),
             raw=data,
         )
 
