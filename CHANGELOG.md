@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `get_datasets()` failed with `TypeError: string indices must be integers` on
+  every call, because the API answers with a JSON-stat collection and the
+  client expected a plain list. It now returns the domain's datasets.
+  `Dataset.from_dict` reads an entry of that collection, and `Dataset.raw`
+  holds the whole entry.
+- `start` or `end` written as an SDMX month (`2024-M06`) was read as 1 January
+  2024 without an error, so `start` kept too many rows and `end` dropped the
+  year. It now means June 2024. A bound that names no year, quarter, month or
+  date (`2024-M13`, an empty text) raises `ValueError`.
+
 ### Changed
 
 - `update_csv()` runs on wrapkit's shared update, `update_frame`, instead of

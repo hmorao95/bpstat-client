@@ -40,17 +40,62 @@ def test_get_domains_parses_models(base_url):
     assert domains[0].has_series is True
 
 
+def _datasets_collection(base_url, *extensions):
+    """
+    This function builds a dataset listing in the API's shape, a JSON-stat collection.
+
+    Args:
+        base_url (str): The API base URL.
+        *extensions (dict): The ``extension`` of each dataset (id, series count).
+
+    Returns:
+        dict: The decoded answer of ``/domains/10/datasets/``.
+    """
+    url = f"{base_url}/domains/10/datasets/"
+    items = [
+        {
+            "label": f"Dataset {extension['id']}",
+            "class": "dataset",
+            "href": f"{url}{extension['id']}?lang=EN",
+            "extension": {**extension, "obs_updated_at": "2026-01-02T10:00:00Z"},
+        }
+        for extension in extensions
+    ]
+    return {
+        "version": "2.0",
+        "href": f"{url}?lang=EN",
+        "link": {"item": items},
+        "class": "collection",
+    }
+
+
+@responses.activate
+def test_get_datasets_of_a_domain_without_datasets(base_url):
+    """This function checks that a collection without links gives an empty list."""
+    responses.get(
+        f"{base_url}/domains/10/datasets/", json=_datasets_collection(base_url)
+    )
+
+    assert BPStatClient().get_datasets(10) == []
+
+
 @responses.activate
 def test_get_datasets_injects_domain_id(base_url):
     """This function checks that ``get_datasets`` stamps the owning ``domain_id`` onto each dataset."""
     responses.get(
         f"{base_url}/domains/10/datasets/",
-        json=[{"id": "abc123", "label": "Budget outturn", "num_series": 5}],
+        json=_datasets_collection(
+            base_url,
+            {"id": "abc123", "num_series": 5},
+            {"id": "def456", "num_series": 8},
+        ),
     )
 
     datasets = BPStatClient().get_datasets(10)
 
-    assert datasets[0].id == "abc123"
+    assert [d.id for d in datasets] == ["abc123", "def456"]
+    assert [d.num_series for d in datasets] == [5, 8]
+    assert datasets[0].label == "Dataset abc123"
     # The API payload does not echo the domain, so the client fills it in.
     assert datasets[0].domain_id == 10
 

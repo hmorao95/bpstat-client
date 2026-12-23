@@ -93,6 +93,43 @@ def test_compact_month_bounds(base_url, series_meta, jsonstat_payload):
 
 
 @responses.activate
+def test_sdmx_month_bounds(base_url, series_meta, jsonstat_payload):
+    """This function checks that ``2020-M02`` means February, not a time on 1 January."""
+    _mock_one_series(base_url, series_meta, jsonstat_payload)
+
+    client = BPStatClient()
+    from_feb = client.get_observations(88877, start="2020-M02")
+    to_feb = client.get_observations(88877, end="2020-M02")
+
+    assert from_feb["reference_date"].tolist() == [pd.Timestamp("2020-02-01")]
+    assert to_feb["reference_date"].tolist() == [
+        pd.Timestamp("2020-01-01"),
+        pd.Timestamp("2020-02-01"),
+    ]
+
+
+@responses.activate
+def test_full_date_end_includes_that_day(base_url, series_meta, jsonstat_payload):
+    """This function checks that a full date as ``end`` keeps that day and nothing later."""
+    _mock_one_series(base_url, series_meta, jsonstat_payload)
+
+    client = BPStatClient()
+
+    assert len(client.get_observations(88877, end="2020-02-01")) == 2
+    assert len(client.get_observations(88877, end="2020-01-31")) == 1
+
+
+@responses.activate
+@pytest.mark.parametrize(("start", "end"), [("2020-M13", None), (None, "2020-M13")])
+def test_unreadable_bound_raises(base_url, series_meta, jsonstat_payload, start, end):
+    """This function checks that a bound that names no period raises ``ValueError``."""
+    _mock_one_series(base_url, series_meta, jsonstat_payload)
+
+    with pytest.raises(ValueError, match="Cannot parse period"):
+        BPStatClient().get_observations(88877, start=start, end=end)
+
+
+@responses.activate
 def test_wide_pivot(base_url, series_meta, series_meta_2, jsonstat_payload):
     """This function checks that `wide=True` gives one column per series id, indexed by date."""
     responses.get(f"{base_url}/series/", json=[series_meta, series_meta_2])

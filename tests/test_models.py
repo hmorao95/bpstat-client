@@ -44,9 +44,12 @@ def test_domain_from_dict_defaults():
 
 def test_dataset_from_dict_injects_domain():
     """This function checks that the owning ``domain_id`` is supplied by the caller, not the payload."""
-    dataset = Dataset.from_dict({"id": "abc", "num_series": 7}, domain_id=10)
+    dataset = Dataset.from_dict(
+        {"label": "Budget", "extension": {"id": "abc", "num_series": 7}}, domain_id=10
+    )
 
     assert dataset.id == "abc"
+    assert dataset.label == "Budget"
     assert dataset.domain_id == 10
     assert dataset.num_series == 7
 
