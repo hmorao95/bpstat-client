@@ -11,6 +11,7 @@ import copy  # For fresh copies of the sample payloads
 from typing import Any  # For loose payload types
 
 import pytest  # For fixtures
+from requests.adapters import HTTPAdapter  # For refusing requests without a stand-in
 from wrapkit.testing import cli_logger_fixture  # For resetting the CLI log handlers
 
 from bpstat.cli import _CLI_HANDLER_FLAG  # For the flag the CLI marks its handlers with
@@ -35,9 +36,9 @@ _SERIES_META: dict[str, Any] = {
 # A second series that lives in the *same* dataset as the first one.
 _SERIES_META_2: dict[str, Any] = {
     "id": 88878,
-    "label": "Personal income tax",
-    "short_label": "PIT",
-    "description": "Budget outturn: PIT",
+    "label": "Tax on oil products",
+    "short_label": "Oil products",
+    "description": "Budget outturn: tax on oil products",
     "dataset_id": "abc123",
     "domain_ids": [10],
     "obs_updated_at": "2026-07-02T09:30:00Z",
@@ -88,6 +89,22 @@ def jsonstat_payload() -> dict[str, Any]:
 # attaches handlers to the ``bpstat`` logger; left in place, they would keep
 # writing to an earlier test's captured stderr.
 _reset_package_logger = cli_logger_fixture("bpstat", _CLI_HANDLER_FLAG)
+
+
+@pytest.fixture(autouse=True)
+def _offline(monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    This function fails a test that sends a request which nothing stands in for.
+
+    ``responses`` replaces the same method while it is active, so only a
+    request from a test without ``@responses.activate`` gets here.
+    """
+
+    def refuse(self: HTTPAdapter, request: Any, **kwargs: Any) -> None:
+        """This function fails the test before anything is sent."""
+        pytest.fail(f"No stand-in for {request.method} {request.url}")
+
+    monkeypatch.setattr(HTTPAdapter, "send", refuse)
 
 
 @pytest.fixture(autouse=True)

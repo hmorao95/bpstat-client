@@ -7,6 +7,109 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `get_datasets()` returns all the datasets of a domain. BPstat lists them ten at
+  a time and only the first ten were read, without a warning: domain 19
+  (monetary financial institutions' balance sheet) has 25 datasets and domain 8
+  (payment systems) has 19; on 25 December 2026 no other domain had more than
+  ten. Such a domain now takes one request per ten datasets. **List domains 8 and
+  19 again** if you stored their datasets with 0.9.0: a list that was cut has
+  exactly ten entries (the method failed on every call in earlier versions). No
+  file of observations is affected.
+- `get_dataset_jsonstat()` with more than ten series raises `ValueError`. BPstat
+  gives ten series in one answer and the rest on further pages, so the cube
+  lacked every later series without a warning (12 of 23 in one case). An answer
+  that still holds only part of the series raises `BPStatError`. Ask for ten at a
+  time, or use `get_observations()`, which takes any number. **Fetch again what
+  you built from this method with more than ten series**, in every version so
+  far: a stored answer that was cut has an address in `extension.next_page`.
+  `get_observations()`, the exports and `update_csv()` ask for one series at
+  a time and were right.
+- `get_series()` returns the series in the order asked for, as documented. BPstat
+  answers in ascending order of id, so code that paired a list of ids with the
+  result by position (`zip(ids, client.get_series(ids))`) gave series the wrong
+  label, dataset and description, in every version so far. **Check files made that
+  way**, unless the ids were in ascending order, each once and all known. Ids that
+  BPstat does not know are left out, so pair by `Series.id` all the same.
+- An id given twice is fetched once. `get_observations()`, `new_observations()`,
+  `to_csv()`, `to_excel()` and `to_parquet()` returned or wrote each of its rows
+  twice, in every version so far (`update_csv()` and `wide=True` did not).
+  **Files exported with a repeated id** hold each of its rows twice: drop the
+  repeats, or export them again.
+- An empty selection (`[]`, or a command without ids such as `bpstat to-csv
+  vat.csv`) raises `ValueError` before any request. One id given as text
+  (`"88877"`) or as a NumPy integer counts as that id; the text was taken apart
+  into the series 8, 8, 8, 7 and 7.
+- A `start` after the `end` raises `ValueError` before any request, in Python and
+  on the command line. `to_csv()`, `to_excel()` and `to_parquet()` fetched
+  nothing in that range and wrote it over an existing file of the same name: only
+  the header was left, and the command exited with 0. `start` is compared with
+  the end of the period that `end` names, so `start="2025-03", end="2025"` is
+  valid. **A file written with exchanged dates holds only the header**: fetch it
+  again.
+- `--start 2026.10` and `--end 2026.10` mean October. The command line read the
+  month as a number, 2026.1, and took it for January. The documented `2026-10`
+  was right. **Fetch again files made with a month written that way** that ends in
+  10: they start, or end, in January of that year. Both bounds are now read as
+  typed, so `--start None`, which meant no bound, is an error: leave the option out.
+- `update_csv()` no longer leaves one series with two units or two labels. Run with
+  another `lang` than before (easy to do on the command line, where `--lang PT` goes
+  before the command), it gave the rows of the two-year look-back the other
+  language's unit (tidy shape) or series and dimension labels (default shape), while
+  older rows kept theirs, so that grouping by them split the series. Values were
+  right. A series whose label, unit or dimension labels differ from the stored ones
+  is now compared in full, with a warning in the log that names it (the command line
+  prints it). If Banco de Portugal converts a series, the values before the
+  look-back are therefore replaced together with the unit.
+
+  **No file has to be fetched again.** The next `update_csv()` gives a tidy file one
+  unit per series and returns the corrected rows as revised; a file in the default
+  shape gets one label per series as soon as there is a new or revised observation.
+  Use the language you want to keep. Stored dates that BPstat no longer gives keep
+  what they had, and `new_observations()` and `update_observations()` still give new
+  rows the labels of the client's language, whatever the earlier rows carry.
+- `update_csv(..., include_dimensions=True)` can add a series of another dataset to
+  a file, and refresh some of the series of a file that holds several datasets.
+  Datasets have other dimensions, and since 0.9.0 both calls raised
+  `SchemaChangeError`; the file was left as it was. The file now gets the new
+  columns at the end, empty in the rows it held, which stay as they were.
+  `include_dimensions` switched on or off is still refused, and so is a stored
+  series whose own dimensions have changed. The message no longer advises
+  `allow_schema_change=True`, an option that `update_csv()` does not have.
+- The look-back of `update_csv()` is counted from today when the last stored date of
+  a series lies in the future, as with projections: counted from that date, it left
+  out the periods being revised. **Files to fetch again:** those with such a series,
+  if BPstat has any (not checked): delete the rows of the series and update the
+  file.
+- `to_excel()` leaves an existing workbook as it was when the new one cannot be
+  written: a full disk, a stopped program, a character that Excel does not allow,
+  or too many rows. The earlier file was cut or unreadable afterwards. A table with
+  more rows than an Excel sheet holds (1,048,575 below the header) raises
+  `ValueError` and points to `to_csv()` and `to_parquet()`. CSV and Parquet files
+  were safe already.
+- Tables printed on the command line (`observations`, `new-observations`) no longer
+  have a blank line after every row when the output is redirected to a file on
+  Windows, nor one at the end. **Files made with `>` on Windows** hold those blank
+  lines; pandas skips them, Excel shows them. Run the command again if they are in
+  the way.
+
+### Changed
+
+- The development lock file moves to wrapkit 0.11.8. The supported range is the
+  same (`wrapkit>=0.11,<0.12`).
+
+### Documentation
+
+- The README gave `88878` as personal income tax. It is the **tax on oil
+  products**; personal income tax is `88899`. The long shape shows the right label,
+  but the tidy and wide shapes hold the id only. **Fetch `88899` instead if you
+  took `88878` for personal income tax**: in December 2025 the two were 3,721 and
+  18,584 million euros. `bpstat series 88878` prints what a series is.
+- The README and the usage guide say that the State budget tax series they use
+  (`88877`, `88878`, `88899`, `88900`) are totals for the year to date, and that
+  BPstat has 75 domains, not 77.
+
 ## [0.9.0] - 2026-12-24
 
 ### Fixed

@@ -8,6 +8,7 @@ under ``https://bpstat.bportugal.pt/data/v1`` and returns typed models or tidy
 
 from __future__ import annotations  # For postponed evaluation of annotations
 
+import tempfile  # For writing a workbook aside before it takes its name
 import unicodedata  # For stripping accents from labels
 from pathlib import Path  # For the paths of written files
 from typing import (
@@ -36,7 +37,11 @@ from wrapkit.http import (
     RateLimit,  # For BPstat's rate limit
     RetryPolicy,  # For the default retry policy
 )
-from wrapkit.incremental import update_frame  # For updating a stored CSV in place
+from wrapkit.incremental import (
+    SchemaChangeError,  # For explaining a stored file with other columns
+    key_strings,  # For comparing stored and fetched labels as text
+    update_frame,  # For updating a stored CSV in place
+)
 from wrapkit.io import write_frame  # For writing CSV files
 from wrapkit.log import package_logger  # For the package logger
 
@@ -63,6 +68,13 @@ DEFAULT_LOOKBACK_DAYS = 730
 # Most series ids the API takes in one ``series_ids`` parameter; a longer list
 # is answered with HTTP 400 ("no more than 100 elements").
 _MAX_IDS_PER_REQUEST = 100
+
+# Most series whose observations come in one answer; the others would be on
+# further pages, which overlap by one series.
+_MAX_SERIES_PER_CUBE = 10
+
+# Rows of an Excel sheet, header included.
+_EXCEL_ROWS = 1_048_576
 
 # BPstat publishes no request limit. Its API guide only asks users to avoid
 # unnecessary requests ("Evitar pedidos desnecessários"), and a web application
@@ -260,12 +272,35 @@ class BPStatClient(BaseClient):
             domain_id: The domain whose datasets to list.
 
         Returns:
-            The datasets within ``domain_id``.
+            The datasets within ``domain_id``. BPstat lists ten at a time, so
+            a domain with more takes one request per ten.
+
+        Raises:
+            BPStatError: If a further page only repeats earlier datasets.
         """
-        # The answer is a JSON-stat collection: the datasets are its links.
-        payload = self._get(f"/domains/{domain_id}/datasets/")
-        items = payload.get("link", {}).get("item", [])
-        return [Dataset.from_dict(item, domain_id) for item in items]
+        found: dict[str, Dataset] = {}
+        page = 1
+        params: dict[str, Any] = {}
+        while True:
+            payload = self._get(f"/domains/{domain_id}/datasets/", params)
+            # The answer is a JSON-stat collection: the datasets are its links.
+            items = payload.get("link", {}).get("item", [])
+            if page > 1 and not items:
+                # A full page may announce another one that turns out empty.
+                return list(found.values())
+            before = len(found)
+            found.update(
+                (d.id, d) for d in (Dataset.from_dict(i, domain_id) for i in items)
+            )
+            if page > 1 and len(found) == before:
+                # Without this check, a service that ignored the page number
+                # would be asked for ever.
+                msg = f"BPstat gave no further dataset on page {page} of domain {domain_id}."
+                raise BPStatError(msg)
+            if not _next_page(payload):
+                return list(found.values())
+            page += 1
+            params = {"page": page}
 
     # -- series metadata ---------------------------------------------------
 
@@ -281,18 +316,20 @@ class BPStatClient(BaseClient):
 
         Returns:
             One :class:`Series` per id that BPstat knows about, preserving the
-            requested order. Unknown ids are silently skipped by the API.
+            requested order; an id given twice comes once. Unknown ids are
+            silently skipped by the API, so pair the result by
+            :attr:`Series.id <bpstat.Series.id>`, not by position.
         """
         ids = _normalise_ids(series_ids)
-        results: list[Series] = []
+        found: dict[int, Series] = {}
         # The API takes a single comma-separated `series_ids` query parameter,
         # of at most _MAX_IDS_PER_REQUEST ids.
-        # (An empty list still makes the one request it always made.)
-        for start in range(0, max(len(ids), 1), _MAX_IDS_PER_REQUEST):
+        for start in range(0, len(ids), _MAX_IDS_PER_REQUEST):
             chunk = ids[start : start + _MAX_IDS_PER_REQUEST]
             payload = self._get("/series/", {"series_ids": ",".join(map(str, chunk))})
-            results.extend(Series.from_dict(item) for item in payload)
-        return results
+            found.update((s.id, s) for s in map(Series.from_dict, payload))
+        # The API answers in ascending order of id, whatever order was asked.
+        return [found[sid] for sid in ids if sid in found]
 
     def get_series_one(self, series_id: int) -> Series:
         """
@@ -327,10 +364,15 @@ class BPStatClient(BaseClient):
         Args:
             domain_id: The domain that owns the dataset.
             dataset_id: The dataset identifier.
-            series_ids: The series to include in the response.
+            series_ids: The series to include in the response, ten at most:
+                BPstat gives no more in one answer.
 
         Returns:
             The decoded JSON-stat 2.0 object.
+
+        Raises:
+            ValueError: If more than ten series are asked for.
+            BPStatError: If BPstat answers with a part of the series only.
 
         Note:
             When several series from the same dataset are requested together,
@@ -340,10 +382,25 @@ class BPStatClient(BaseClient):
             (one request per series) unless you handle the dimensions yourself.
         """
         ids = _normalise_ids(series_ids)
+        if len(ids) > _MAX_SERIES_PER_CUBE:
+            msg = (
+                f"BPstat gives at most {_MAX_SERIES_PER_CUBE} series in one answer, "
+                f"got {len(ids)}: ask for them in groups, or use get_observations, "
+                "which takes any number."
+            )
+            raise ValueError(msg)
         payload = self._get(
             f"/domains/{domain_id}/datasets/{dataset_id}/",
             {"series_ids": ",".join(map(str, ids))},
         )
+        # The answer names the series it holds. A single one has no others to miss.
+        held = {s["id"] for s in (payload.get("extension") or {}).get("series", [])}
+        if len(ids) > 1 and _next_page(payload) and not held.issuperset(ids):
+            msg = (
+                f"BPstat answered with part of the series only (dataset {dataset_id}, "
+                f"{len(ids)} series asked for): ask for fewer at a time."
+            )
+            raise BPStatError(msg)
         return cast("dict[str, Any]", payload)
 
     @overload
@@ -425,7 +482,8 @@ class BPStatClient(BaseClient):
         Raises:
             SeriesNotFoundError: If a requested id has no metadata.
             ValueError: If ``wide`` and ``include_dimensions`` are both set, or
-                ``tidy`` is combined with either.
+                ``tidy`` is combined with either; if ``start`` lies after
+                ``end``, before any request.
         """
         if wide and include_dimensions:
             msg = "wide=True and include_dimensions=True are mutually exclusive"
@@ -435,6 +493,8 @@ class BPStatClient(BaseClient):
             raise ValueError(msg)
 
         ids = _normalise_ids(series_ids)
+        # Read before any request, so that a mistake in them costs none.
+        lower, upper = _date_bounds(start, end)
         # Resolve all metadata in one request, then index by id for O(1) lookup
         # while iterating `ids` in the caller's requested order.
         metadata = {s.id: s for s in self.get_series(ids)}
@@ -477,7 +537,7 @@ class BPStatClient(BaseClient):
             )
         else:
             result = pd.concat(frames, ignore_index=True)
-            result = _filter_dates(result, start, end)
+            result = _filter_dates(result, lower, upper)
             _log.info("Fetched %d observations for %d series", len(result), len(ids))
         if tidy:
             result = _to_tidy(result, units, periodicities)
@@ -549,7 +609,8 @@ class BPStatClient(BaseClient):
             tidy: Write the tidy shape (see :meth:`get_observations`).
 
         Returns:
-            The number of rows written.
+            The number of rows written. More than a sheet holds (1,048,575
+            below the header) raises ``ValueError``.
         """
         frame = self.get_observations(
             series_ids,
@@ -655,15 +716,29 @@ class BPStatClient(BaseClient):
 
         On the first run (file missing) the full history is written. Later runs
         read the file and, for each series, compare the fetched observations
-        from ``lookback_days`` before its last stored date onwards with what
-        the file holds, since Banco de Portugal revises recent figures. The
-        rows are upserted on series and date: new dates are appended and
-        revised values overwrite the stored ones; older history is kept as
-        stored. Series not yet in the file are added in full. The file is left
-        untouched when nothing is new or revised. The update is wrapkit's
-        ``update_frame``, which writes the file with the same bytes on every
-        run. A stored file with other columns (``include_dimensions`` switched
-        on or off) raises ``wrapkit.incremental.SchemaChangeError``.
+        from ``lookback_days`` before its last stored date onwards (before
+        today, when that date lies in the future) with what the file holds,
+        since Banco de Portugal revises recent figures. The rows are upserted
+        on series and date: new dates are appended and revised values
+        overwrite the stored ones; older history is kept as stored. Series not
+        yet in the file are added in full.
+
+        A series whose label, unit or dimension labels differ from the stored
+        ones is compared in full, with a warning in the log, so that all its
+        rows get the new ones: the client's ``lang`` was changed, or Banco de
+        Portugal renamed or converted the series. A changed unit (tidy shape)
+        is a revision; a changed label alone is not, and is written with the
+        next new or revised row. Series that are not refreshed keep their
+        labels, and so do stored dates that BPstat no longer gives.
+
+        The file is left untouched when nothing is new or revised. The update
+        is wrapkit's ``update_frame``, which writes the file with the same
+        bytes on every run. With ``include_dimensions`` a series may come from
+        a dataset with other dimensions: its columns are added, empty in the
+        other rows. A stored file made with other options
+        (``include_dimensions`` switched on or off), or a stored series whose
+        own dimensions have changed, raises
+        ``wrapkit.incremental.SchemaChangeError``.
 
         Args:
             path: The CSV file to create or update.
@@ -682,6 +757,7 @@ class BPStatClient(BaseClient):
 
         Raises:
             ValueError: If ``lookback_days`` is negative.
+            SchemaChangeError: If the stored file has other columns.
         """
         if lookback_days < 0:
             msg = f"lookback_days must be zero or more, got {lookback_days!r}"
@@ -700,15 +776,26 @@ class BPStatClient(BaseClient):
         # A changed unit label is a revision too (only the tidy shape has one).
         # Long series ids are integers and sort as numbers; tidy ones are
         # strings and sort as text.
-        result = update_frame(
-            csv_path,
-            fresh,
-            ["series_id", date_col],
-            value_cols=["value", "unit"] if tidy else ["value"],
-            number_cols=["value"],
-            date_cols=[date_col],
-            numeric_cols=[] if tidy else ["series_id"],
-        )
+        try:
+            result = update_frame(
+                csv_path,
+                fresh,
+                ["series_id", date_col],
+                value_cols=["value", "unit"] if tidy else ["value"],
+                number_cols=["value"],
+                date_cols=[date_col],
+                numeric_cols=[] if tidy else ["series_id"],
+                # Columns of other series' dimensions may come and go.
+                allow_schema_change=include_dimensions
+                and _same_dimensions(existing_df, fresh),
+            )
+        except SchemaChangeError as exc:
+            msg = (
+                f"{csv_path} has the columns {', '.join(existing_df.columns)}, but "
+                f"this request gives {', '.join(fresh.columns)}. Use the "
+                "include_dimensions option the file was made with, or another file."
+            )
+            raise SchemaChangeError(msg) from exc
         if result.created:
             _log.info("Created %s with %d rows", csv_path, result.rows)
         elif not result.written:
@@ -807,9 +894,10 @@ class BPStatClient(BaseClient):
 
         The cutoff is the latest date ``existing_df`` holds for the series.
         With ``lookback_days=None`` only rows strictly after it are kept;
-        otherwise rows on or after ``lookback_days`` before it are kept, so
-        that revised values can be compared. Series absent from
-        ``existing_df`` are kept in full.
+        otherwise rows on or after ``lookback_days`` before it (or before
+        today, if that is earlier) are kept, so that revised values can be
+        compared, and all rows of a series whose labels differ from the
+        stored ones. Series absent from ``existing_df`` are kept in full.
 
         Args:
             existing_df: The stored rows, as returned by :func:`_load_existing`.
@@ -859,13 +947,16 @@ class BPStatClient(BaseClient):
             # Map each row to its series' cutoff (NaT for never-seen series).
             # The tidy shape holds series_id as a string, hence the int cast.
             cutoff = pd.to_datetime(fresh["series_id"].astype(int).map(last_seen))
-            # Without a look-back keep only strictly newer rows (the boundary
-            # is already stored); with one, keep the whole window to compare.
-            after = (
-                fresh[date_col] > cutoff
-                if lookback_days is None
-                else fresh[date_col] >= cutoff - pd.Timedelta(days=lookback_days)
-            )
+            if lookback_days is None:
+                # Keep only strictly newer rows: the boundary is already stored.
+                after = fresh[date_col] > cutoff
+            else:
+                # Keep the whole window to compare. Counted from a date in the
+                # future, it would leave out the periods being revised.
+                today = pd.Timestamp.now().normalize()
+                last = cutoff.mask(cutoff > today, today)
+                after = fresh[date_col] >= last - pd.Timedelta(days=lookback_days)
+                after |= _relabelled(existing_df, fresh, date_col)
             keep = cutoff.isna() | after
             fresh = fresh[keep].reset_index(drop=True)
         _log.debug(
@@ -888,16 +979,37 @@ def _write_excel(frame: pd.DataFrame, path: str | Path) -> None:
     it came from. This keeps pandas' default sheet name, ``Sheet1``, which
     :func:`wrapkit.io.write_frame` (sheet ``data``) would change.
 
+    As there, the workbook is written in a temporary folder next to ``path``
+    and moved over it when complete, so a failed write leaves an earlier file
+    as it was.
+
     Args:
         frame: The observations to write, without the index.
         path: Destination ``.xlsx`` path.
+
+    Raises:
+        ValueError: If ``frame`` has more rows than a sheet can hold.
+        OSError: If the folder of ``path`` does not exist.
     """
-    with pd.ExcelWriter(path, engine="openpyxl") as writer:
-        frame.to_excel(writer, index=False, sheet_name="Sheet1")
-        for row in writer.sheets["Sheet1"].iter_rows():
-            for cell in row:
-                if cell.data_type == "f":
-                    cell.data_type = "s"
+    if len(frame) >= _EXCEL_ROWS:
+        msg = (
+            f"An Excel sheet holds {_EXCEL_ROWS - 1} rows below its header, got "
+            f"{len(frame)}: use to_csv or to_parquet."
+        )
+        raise ValueError(msg)
+    path = Path(path).expanduser()
+    if not path.parent.is_dir():
+        msg = f"Cannot save file into a non-existent directory: '{path.parent}'"
+        raise OSError(msg)
+    with tempfile.TemporaryDirectory(prefix=".bpstat-", dir=path.parent) as folder:
+        whole = Path(folder) / path.name
+        with pd.ExcelWriter(whole, engine="openpyxl") as writer:
+            frame.to_excel(writer, index=False, sheet_name="Sheet1")
+            for row in writer.sheets["Sheet1"].iter_rows():
+                for cell in row:
+                    if cell.data_type == "f":
+                        cell.data_type = "s"
+        whole.replace(path)
 
 
 def _load_existing(
@@ -969,39 +1081,140 @@ def _load_existing(
     return frame
 
 
-def _filter_dates(
-    frame: pd.DataFrame,
-    start: str | None,
-    end: str | None,
-) -> pd.DataFrame:
+def _relabelled(stored: pd.DataFrame, fresh: pd.DataFrame, date_col: str) -> pd.Series:
     """
-    This function restricts a long frame to a ``[start, end]`` reference-date window.
+    This function finds the fetched rows of series that carry other labels in the stored rows.
+
+    The label, the unit and the dimension labels belong to the whole series.
+    When they change, with ``lang`` or at Banco de Portugal, rows of the
+    look-back window alone would leave the series with two of them (and, if it
+    was converted, with values in two units).
 
     Args:
-        frame: A long frame with a datetime ``reference_date`` column.
+        stored: The stored rows, as returned by :func:`_load_existing`.
+        fresh: The fetched rows, each series in full.
+        date_col: The date column of both.
+
+    Returns:
+        Whether each row of ``fresh`` belongs to such a series.
+    """
+    keys = ["series_id", date_col]
+    labels = [
+        col
+        for col in fresh.columns
+        if col in stored.columns and col not in {*keys, "value"}
+    ]
+    # As text: a label such as "2016" is a number when read from the CSV.
+    now, then = (
+        key_strings(frame, [*keys, *labels], date_cols=[date_col])
+        for frame in (fresh, stored)
+    )
+    both = now.merge(then, on=keys, suffixes=("", "_stored"))
+    differs = pd.Series(data=False, index=both.index)
+    for col in labels:
+        differs |= both[col] != both[f"{col}_stored"]
+    names = both.loc[differs, "series_id"].unique()
+    if len(names):
+        _log.warning(
+            "Series %s: other label, unit or dimension labels than in the stored "
+            "rows (another lang, or changed by Banco de Portugal); the whole "
+            "series is compared with the file",
+            ", ".join(names),
+        )
+    return now["series_id"].isin(names)
+
+
+def _same_dimensions(stored: pd.DataFrame, fresh: pd.DataFrame) -> bool:
+    """
+    This function tells whether two frames with dimensions differ only in those of other series.
+
+    Datasets differ in their dimensions, so the columns depend on the series
+    asked for.
+
+    Args:
+        stored: The stored rows.
+        fresh: The fetched rows, with dimensions.
+
+    Returns:
+        False if ``stored`` was made without dimensions, or if a series in
+        both has values in other dimension columns.
+    """
+    held, fetched = (
+        frame.drop(columns=["series_label", "reference_date", "value"], errors="ignore")
+        .set_index("series_id")
+        .notna()
+        .groupby(level=0)
+        .any()
+        for frame in (stored, fresh)
+    )
+    if held.columns.empty:
+        return False
+    return all(
+        set(held.columns[held.loc[sid]]) == set(fetched.columns[fetched.loc[sid]])
+        for sid in held.index.intersection(fetched.index)
+    )
+
+
+def _date_bounds(
+    start: str | None, end: str | None
+) -> tuple[pd.Timestamp | None, pd.Timestamp | None]:
+    """
+    This function reads ``start`` and ``end``, and refuses a start after the end.
+
+    Without the check, exchanged dates give no rows, and an export would write
+    them over an earlier file.
+
+    Args:
         start: Inclusive lower bound, or ``None``.
         end: Inclusive upper bound, or ``None``.
 
     Returns:
-        The filtered frame (unchanged when both bounds are ``None``). A bound
-        that cannot be read raises ``ValueError``.
+        The inclusive lower and the *exclusive* upper bound, each ``None`` when
+        not given. A bound that cannot be read raises ``ValueError``.
+
+    Raises:
+        ValueError: If ``start`` lies after the period that ``end`` names.
     """
-    if frame.empty or (start is None and end is None):
+    # A partial `start` (e.g. "2025") resolves to the start of the period,
+    # which is already the inclusive lower bound we want. wrapkit reads the
+    # label because pandas takes "2024-M06" for 1 January at 00:00:06.
+    # str(): the bound may be a bare int such as 2025.
+    lower = None if start is None else period_start(str(start))
+    # A partial `end` must expand to the *end* of its period; otherwise "2025"
+    # would mean 2025-01-01 and exclude period-end-dated rows (BPstat
+    # observations are stamped at month/quarter/year end).
+    upper = None if end is None else _end_after(str(end))
+    if lower is not None and upper is not None and lower >= upper:
+        msg = f"start ({start}) is after end ({end})."
+        raise ValueError(msg)
+    return lower, upper
+
+
+def _filter_dates(
+    frame: pd.DataFrame,
+    lower: pd.Timestamp | None,
+    upper: pd.Timestamp | None,
+) -> pd.DataFrame:
+    """
+    This function restricts a long frame to a reference-date window.
+
+    Args:
+        frame: A long frame with a datetime ``reference_date`` column.
+        lower: Inclusive lower bound, or ``None``.
+        upper: Exclusive upper bound, or ``None``.
+
+    Returns:
+        The filtered frame (unchanged when both bounds are ``None``).
+    """
+    if lower is None and upper is None:
         return frame
     dates = frame["reference_date"]
     # Build a boolean mask, tightening it for whichever bounds were given.
     mask = pd.Series(data=True, index=frame.index)
-    if start is not None:
-        # A partial `start` (e.g. "2025") resolves to the start of the period,
-        # which is already the inclusive lower bound we want. wrapkit reads the
-        # label because pandas takes "2024-M06" for 1 January at 00:00:06.
-        # str(): the bound may be a bare int such as 2025.
-        mask &= dates >= period_start(str(start))
-    if end is not None:
-        # A partial `end` must expand to the *end* of its period; otherwise
-        # "2025" would mean 2025-01-01 and exclude period-end-dated rows (BPstat
-        # observations are stamped at month/quarter/year end).
-        mask &= dates < _end_after(str(end))
+    if lower is not None:
+        mask &= dates >= lower
+    if upper is not None:
+        mask &= dates < upper
     return frame[mask].reset_index(drop=True)
 
 
@@ -1051,6 +1264,19 @@ def _to_wide(frame: pd.DataFrame) -> pd.DataFrame:
     return wide.reset_index()
 
 
+def _next_page(payload: dict[str, Any]) -> bool:
+    """
+    This function tells whether an answer is a page with another one after it.
+
+    Args:
+        payload: A decoded JSON-stat collection or cube.
+
+    Returns:
+        Whether ``extension.next_page`` holds an address; the last page has none.
+    """
+    return bool((payload.get("extension") or {}).get("next_page"))
+
+
 def _normalise_ids(series_ids: int | Iterable[int]) -> list[int]:
     """
     This function coerces a single id or an iterable of ids into a list of ints.
@@ -1059,13 +1285,21 @@ def _normalise_ids(series_ids: int | Iterable[int]) -> list[int]:
         series_ids: Either one id or an iterable of ids.
 
     Returns:
-        A list of integer ids.
+        The integer ids in the order given, each once.
+
+    Raises:
+        ValueError: If there is no id.
     """
     # A lone int is the common case; wrap it so callers can pass either form.
-    if isinstance(series_ids, int):
-        return [series_ids]
+    # Text is one id too (its characters are not), and so is a NumPy integer.
+    if isinstance(series_ids, (int, str)) or pd.api.types.is_integer(series_ids):
+        return [int(series_ids)]
     # Otherwise coerce each element (e.g. numpy ints from a DataFrame) to int.
-    return [int(sid) for sid in series_ids]
+    ids = list(dict.fromkeys(int(sid) for sid in series_ids))
+    if not ids:
+        msg = "series_ids is empty: give at least one series id."
+        raise ValueError(msg)
+    return ids
 
 
 # --------------------------------------------------------------------------- #

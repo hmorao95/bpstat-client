@@ -74,13 +74,14 @@ from bpstat import BPStatClient
 
 # Use as a context manager so the HTTP session is closed for you.
 with BPStatClient(lang="EN") as client:
-    # Browse the catalogue: 77 domains, each grouping many series.
+    # Browse the catalogue: 75 domains, each grouping many series.
     client.get_domains()
 
     # Metadata for a single series (label, dataset, domains, last update).
     series = client.get_series_one(88877)
 
     # Tidy long DataFrame: series_id, series_label, reference_date, value.
+    # 88877 is value added tax, 88878 the tax on oil products.
     client.get_observations([88877, 88878])
 
     # Just VAT since 2000, wide (one column per series id, indexed by date).
@@ -96,22 +97,26 @@ with BPStatClient(lang="EN") as client:
 
 What the options mean:
 
-- `series_ids` accepts a single id (`88877`) or a list (`[88877, 88878]`).
+- `series_ids` accepts a single id (`88877`) or a list, array, Series or set of
+  ids (`[88877, 88878]`). A repeated id counts once; an empty list is an error.
   Ids are the numbers BPstat assigns to each series; find them with
   `bpstat domains` / `bpstat series ...` or on the
   [BPstat site](https://bpstat.bportugal.pt/).
 - `lang` selects the label language, `"EN"` (default) or `"PT"`. It is set once
-  on the client and applies to every request.
+  on the client and applies to every request. Keep to one language for a stored
+  file (see [Incremental updates](#incremental-updates)).
 - `start` and `end` limit the date range, for example `start="2000-01"`. They
   accept a year, a quarter (`2000-Q1`), a month (`2000-01`, `200001` or
   `2000-M01`) or a date, and default to no bound. A partial
   `end` covers the whole period, so `end="2025"` includes all of 2025 (BPstat
-  stamps observations at period end).
+  stamps observations at period end). A `start` after the `end` is an error.
 - `wide=False` (the default) gives one row per observation, easy to filter and
   plot. `wide=True` gives one column per series id, handy for a side-by-side
   spreadsheet.
 - `include_dimensions=False` (the default) keeps only `reference_date` and
-  `value`. `include_dimensions=True` adds one column per non-time dimension.
+  `value`. `include_dimensions=True` adds one column per non-time dimension, named
+  by BPstat's number for it (`70` is the unit of measure, `40` the periodicity).
+  Which columns there are depends on the dataset of each series.
   It cannot be combined with `wide=True`.
 - Nothing is cached: every call goes to the API, and nothing is written to
   disk unless you export it.
@@ -264,12 +269,25 @@ everything into your result each run:
 `update_csv()` does this against a file for you: first run writes the full
 history, later runs append the new month(s) and also pick up Banco de Portugal
 revisions. For each series it re-checks the observations from `lookback_days`
-(730, two years, by default) before the last stored date and overwrites stored
-values that have changed; older stored history is left as it is. The update
-is wrapkit's `update_frame`: the file has the same bytes on every run (`\n`
-line endings), rows re-fetched in the window carry the fetched series label,
-and a stored file with other columns (say, `include_dimensions` switched on or
-off) raises `wrapkit.incremental.SchemaChangeError` instead of mixing rows.
+(730, two years, by default) before the last stored date, or before today if that
+date lies in the future, and overwrites stored values that have changed; older
+stored history is left as it is. The update is wrapkit's `update_frame`: the file
+has the same bytes on every run (`\n` line endings).
+
+A series keeps to one label and one unit. If you run the update with another
+`lang`, or Banco de Portugal renames or converts a series, its whole history is
+compared with the file, and a warning in the log names the series (the command line
+prints it; in Python, see Logging). A new unit (tidy shape) then replaces the old one
+in every row, which count as revised. A new label alone is not a revision: it is
+written to every row the next time the file changes. Series that are not refreshed in
+that run keep their labels, and so do stored dates that BPstat no longer gives. The
+long shape has no unit, so a conversion is noticed there only if the label changes
+too.
+
+With `include_dimensions=True` you can add a series of another dataset, with other
+dimensions: the file gets its columns, empty in the other rows. A file made with
+`include_dimensions` switched the other way, or a stored series whose own dimensions
+have changed, raises `wrapkit.incremental.SchemaChangeError` instead of mixing rows.
 
 ```python
 from bpstat import BPStatClient
@@ -314,12 +332,12 @@ commented walkthrough (`uv run python examples/quickstart.py`).
 
 ## What's available
 
-The full BPstat catalogue: **77 statistical domains** covering thousands of
-series, updated on the Bank's schedule. A few examples to get started:
+The full BPstat catalogue: **75 statistical domains** (December 2026) covering
+thousands of series, updated on the Bank's schedule. A few examples to get started:
 
 | Domain | Examples |
 |---|---|
-| Budget Outturn | Value added tax (`88877`), Personal income tax (`88878`) |
+| Budget Outturn | Value added tax (`88877`), Personal income tax (`88899`), Corporate income tax (`88900`), Tax on oil products (`88878`) |
 | Prices | Consumer price index, Harmonised index of consumer prices |
 | National accounts | GDP and main expenditure components |
 | Monetary & financial | Interest rates, deposits, loans |
@@ -328,6 +346,12 @@ series, updated on the Bank's schedule. A few examples to get started:
 Run `bpstat domains` for the full list of domains, then use the
 [BPstat site](https://bpstat.bportugal.pt/) or `bpstat series <ids>` to find the
 numeric ids of the series you want.
+
+`bpstat series <ids>` prints the label and description of each series: check them
+before you use a number, as the tidy and wide shapes hold the id only. The four tax
+series above are totals for the **year to date**: each month holds the revenue since
+January, so take differences within the year to get monthly revenue. Only the
+description says so, not the label or the unit.
 
 ## Logging
 

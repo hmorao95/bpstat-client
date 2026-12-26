@@ -66,6 +66,27 @@ def test_cli_observations_to_stdout(base_url, series_meta, jsonstat_payload):
 
 
 @responses.activate
+def test_cli_printed_csv_has_no_blank_lines(
+    base_url, series_meta, jsonstat_payload, tmp_path
+):
+    """This function checks that the text Fire prints has plain line ends and none at the end (Fire adds one)."""
+    responses.get(f"{base_url}/series/", json=[series_meta])
+    responses.get(f"{base_url}/domains/10/datasets/abc123/", json=jsonstat_payload)
+    path = tmp_path / "tax.csv"
+    path.write_text(
+        "series_id,series_label,reference_date,value\n"
+        "88877,Value added tax,2020-01-01,100.0\n",
+        encoding="utf-8",
+    )
+    new_row = "88877,Value added tax,2020-02-01,200.0"
+
+    for argv in (["observations", "88877"], ["new-observations", str(path)]):
+        text = main(argv)
+        assert "\r" not in text
+        assert text.endswith(new_row)
+
+
+@responses.activate
 def test_cli_to_csv(base_url, series_meta, jsonstat_payload, tmp_path):
     """This function checks that ``bpstat to-csv PATH IDS`` writes a CSV and returns a status line."""
     responses.get(f"{base_url}/series/", json=[series_meta])
@@ -194,6 +215,35 @@ def test_cli_date_bounds_reach_client_as_text(monkeypatch, command):
     main([*command, "--start", "2025", "--end", "202512"])
 
     assert seen == {"start": "2025", "end": "202512"}
+
+
+@responses.activate
+@pytest.mark.parametrize("flag", ["--start", "--end"])
+def test_cli_month_written_with_a_dot(base_url, series_meta, jsonstat_payload, flag):
+    """This function checks that ``2020.10`` is October: read as a number, it would lose its last zero."""
+    category = jsonstat_payload["dimension"]["reference_date"]["category"]
+    category["label"] = {"2020-01": "2020-01-31", "2020-02": "2020-10-31"}
+    responses.get(f"{base_url}/series/", json=[series_meta])
+    responses.get(f"{base_url}/domains/10/datasets/abc123/", json=jsonstat_payload)
+
+    dotted = main(["observations", "88877", flag, "2020.10"])
+
+    assert dotted == main(["observations", "88877", flag, "2020-10"])
+    assert dotted.count("88877") == {"--start": 1, "--end": 2}[flag]
+
+
+@responses.activate
+def test_cli_start_after_end_exits_cleanly(tmp_path, capsys):
+    """This function checks that exchanged dates print an error, exit 1 and leave the file alone."""
+    path = tmp_path / "vat.csv"
+    path.write_bytes(b"an earlier extract")
+
+    with pytest.raises(SystemExit) as info:
+        main(["to-csv", str(path), "88877", "--start", "2021", "--end", "2020"])
+
+    assert info.value.code == 1
+    assert capsys.readouterr().err.startswith("Error: start (2021) is after end (2020)")
+    assert path.read_bytes() == b"an earlier extract"
 
 
 @responses.activate
