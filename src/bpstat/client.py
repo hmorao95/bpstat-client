@@ -10,7 +10,7 @@ from __future__ import annotations  # For postponed evaluation of annotations
 
 import os  # For telling Windows apart when a folder is made
 import secrets  # For a folder name that is not in use
-import shutil  # For removing that folder
+import shutil  # For the mode of a replaced file and removing that folder
 import unicodedata  # For stripping accents from labels
 from pathlib import Path  # For the paths of written files
 from typing import (
@@ -988,13 +988,18 @@ def _write_excel(frame: pd.DataFrame, path: str | Path) -> None:
     to other accounts; where new files are refused, ``tempfile`` tries one name
     after the other there without end.
 
+    The rest is as by a write in place: of a symbolic link, the file it points
+    to is replaced, not the link; a file that is replaced keeps its mode; one
+    that is read-only or locked is refused.
+
     Args:
         frame: The observations to write, without the index.
         path: Destination ``.xlsx`` path.
 
     Raises:
         ValueError: If ``frame`` has more rows than a sheet can hold.
-        OSError: If the folder of ``path`` does not exist or refuses new files.
+        OSError: If the folder of ``path`` does not exist or refuses new files,
+            or if ``path`` may not be written.
     """
     if len(frame) >= _EXCEL_ROWS:
         msg = (
@@ -1003,10 +1008,16 @@ def _write_excel(frame: pd.DataFrame, path: str | Path) -> None:
         )
         raise ValueError(msg)
     path = Path(path).expanduser()
-    if not path.parent.is_dir():
-        msg = f"Cannot save file into a non-existent directory: '{path.parent}'"
+    target = path.resolve() if path.is_symlink() else path
+    if not target.parent.is_dir():
+        msg = f"Cannot save file into a non-existent directory: '{target.parent}'"
         raise OSError(msg)
-    folder = path.with_name(f".bpstat-{secrets.token_hex(8)}")
+    existed = target.exists()
+    if existed:
+        # A read-only or locked file is refused here, as by a write in place.
+        with target.open("ab"):
+            pass
+    folder = target.with_name(f".bpstat-{secrets.token_hex(8)}")
     # On Windows the mode 0o700 would make the folder private, as tempfile does.
     folder.mkdir(mode=0o777 if os.name == "nt" else 0o700)
     try:
@@ -1017,7 +1028,9 @@ def _write_excel(frame: pd.DataFrame, path: str | Path) -> None:
                 for cell in row:
                     if cell.data_type == "f":
                         cell.data_type = "s"
-        whole.replace(path)
+        if existed:
+            shutil.copymode(target, whole)
+        whole.replace(target)
     finally:
         shutil.rmtree(folder, ignore_errors=True)
 

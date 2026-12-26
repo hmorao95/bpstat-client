@@ -21,10 +21,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In a folder where Windows lets files be changed but not created, `to_excel()` never
   came to an end. It now raises `PermissionError` at once, and the earlier workbook
   stays as it was.
+- When `to_excel()` replaces a workbook on Linux or macOS, the workbook keeps its
+  mode. 0.10.0 gave it that of a new file, so a workbook that only its owner could
+  read became as open as any new file. **Check the mode** (`ls -l`) of workbooks
+  that 0.10.0 replaced and that others should not read, and set it with `chmod`; it
+  is then kept.
+- `to_excel()` writes to the file behind a symbolic link again. 0.10.0 put the
+  workbook in place of the link, and the file behind it kept the earlier figures.
+  **If a workbook was named by a link**, create the link again and run the export
+  again.
+- `to_excel()` refuses a read-only workbook on every system, before it writes
+  anything. 0.10.0 replaced it on Linux and macOS.
 
 CSV and Parquet files (`to_csv()`, `to_parquet()`, `update_csv()`) are written by
-wrapkit, which has the same two faults up to version 0.11.9. They stay until wrapkit
-is corrected; `icacls FILE /reset` helps with those files too.
+wrapkit, which has the two faults on Windows up to version 0.11.9. They stay until
+wrapkit is updated; `icacls FILE /reset` helps with those files too.
 
 ## [0.10.0] - 2026-12-26
 

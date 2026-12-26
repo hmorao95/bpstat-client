@@ -5,6 +5,7 @@ from __future__ import annotations  # For postponed evaluation of annotations
 import copy  # For editing a copy of the cube
 import errno  # For the error of a refused folder
 import os  # For the operating system and its folder calls
+import stat  # For the mode of a file
 import subprocess  # For asking Windows who may open a file  # ruff: ignore[suspicious-subprocess-import] - runs icacls
 from pathlib import Path  # For the path of icacls
 from typing import cast  # For passing bare years where text is typed
@@ -329,6 +330,71 @@ def test_to_excel_where_new_files_are_refused(monkeypatch, tmp_path):
     with pytest.raises(PermissionError, match="Access is denied"):
         BPStatClient().to_excel(out, 88877)
 
+    assert out.read_bytes() == b"an earlier extract"
+    assert list(tmp_path.iterdir()) == [out]
+
+
+@pytest.mark.parametrize("exists", [True, False])
+def test_to_excel_through_a_link(monkeypatch, tmp_path, exists):
+    """This function checks that a link stays a link, and that the file it points to is written, there before or not."""
+    folder = tmp_path / "elsewhere"
+    folder.mkdir()
+    target, link = folder / "data", tmp_path / "vat.xlsx"
+    if exists:
+        target.write_bytes(b"an earlier extract")
+    try:
+        link.symlink_to(target)
+    except OSError:
+        pytest.skip("this account may not create links")
+    monkeypatch.setattr(
+        BPStatClient,
+        "get_observations",
+        lambda self, *args, **kwargs: pd.DataFrame({"value": [1.0]}),
+    )
+    BPStatClient().to_excel(link, 88877)
+
+    assert link.is_symlink()
+    assert len(pd.read_excel(target)) == 1
+    assert list(folder.iterdir()) == [target]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows has rights, not modes")
+def test_to_excel_keeps_the_mode_of_the_earlier_file(monkeypatch, tmp_path):
+    """This function checks that a replaced workbook keeps its mode, and that a new one has that of any new file."""
+    monkeypatch.setattr(
+        BPStatClient,
+        "get_observations",
+        lambda self, *args, **kwargs: pd.DataFrame({"value": [1.0]}),
+    )
+    direct, out = tmp_path / "direct.xlsx", tmp_path / "vat.xlsx"
+    direct.write_bytes(b"an earlier extract")
+
+    BPStatClient().to_excel(out, 88877)
+    assert out.stat().st_mode == direct.stat().st_mode
+
+    out.chmod(0o600)
+    BPStatClient().to_excel(out, 88877)
+    assert stat.S_IMODE(out.stat().st_mode) == 0o600
+
+
+def test_to_excel_refuses_a_read_only_file(monkeypatch, tmp_path):
+    """This function checks that a read-only workbook is refused in its own name and stays as it was."""
+    monkeypatch.setattr(
+        BPStatClient,
+        "get_observations",
+        lambda self, *args, **kwargs: pd.DataFrame({"value": [1.0]}),
+    )
+    out = tmp_path / "vat.xlsx"
+    out.write_bytes(b"an earlier extract")
+    out.chmod(0o400)
+    if os.access(out, os.W_OK):
+        pytest.skip("this account may write to a read-only file")
+
+    with pytest.raises(PermissionError) as refused:
+        BPStatClient().to_excel(out, 88877)
+
+    out.chmod(0o600)
+    assert Path(refused.value.filename) == out
     assert out.read_bytes() == b"an earlier extract"
     assert list(tmp_path.iterdir()) == [out]
 
