@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-26
+
 ### Fixed
 
 - On Windows, with Python 3.12.4 or later, a workbook written by `to_excel()` could
@@ -559,7 +561,8 @@ wrapkit is updated; `icacls FILE /reset` helps with those files too.
 - Test suite (48 tests) with mocked HTTP, and a GitHub Actions CI workflow
   running ruff, mypy, and pytest across Python 3.10–3.12.
 
-[Unreleased]: https://github.com/hmorao95/bpstat-client/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/hmorao95/bpstat-client/compare/v0.10.1...HEAD
+[0.10.1]: https://github.com/hmorao95/bpstat-client/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/hmorao95/bpstat-client/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/hmorao95/bpstat-client/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/hmorao95/bpstat-client/compare/v0.8.0...v0.8.1
