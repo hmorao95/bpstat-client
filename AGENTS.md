@@ -173,7 +173,9 @@ codespell back to the versions in `uv.lock` if it moved them past those.
 ## Tests
 
 - Never hit the network. Register routes with `responses` (see the fixtures and
-  `BASE` URL in `tests/conftest.py`); unregistered URLs fail the test.
+  `BASE` URL in `tests/conftest.py`); unregistered URLs fail the test, and so
+  does any request from a test without `@responses.activate` (the autouse
+  `_offline` fixture).
 - CLI tests drive `bpstat.cli.main([...])` with an argv list.
 - Add tests for every new behavior; keep coverage healthy.
 
