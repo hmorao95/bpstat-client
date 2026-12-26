@@ -8,7 +8,9 @@ under ``https://bpstat.bportugal.pt/data/v1`` and returns typed models or tidy
 
 from __future__ import annotations  # For postponed evaluation of annotations
 
-import tempfile  # For writing a workbook aside before it takes its name
+import os  # For telling Windows apart when a folder is made
+import secrets  # For a folder name that is not in use
+import shutil  # For the mode of a replaced file and removing that folder
 import unicodedata  # For stripping accents from labels
 from pathlib import Path  # For the paths of written files
 from typing import (
@@ -981,7 +983,15 @@ def _write_excel(frame: pd.DataFrame, path: str | Path) -> None:
 
     As there, the workbook is written in a temporary folder next to ``path``
     and moved over it when complete, so a failed write leaves an earlier file
-    as it was.
+    as it was. The folder is not made with ``tempfile``: on Windows, from Python
+    3.12.4 on, such a folder is private, and a file moved out of it stays closed
+    to other accounts; where new files are refused, ``tempfile`` tries one name
+    after the other there without end.
+
+    The rest is as by a write in place: of a symbolic link, the file it points
+    to is replaced, not the link; a file that is replaced keeps its mode; one
+    that is read-only or locked is refused. What is no ordinary file, such as
+    ``/dev/stdout`` or ``NUL``, is written directly.
 
     Args:
         frame: The observations to write, without the index.
@@ -989,7 +999,8 @@ def _write_excel(frame: pd.DataFrame, path: str | Path) -> None:
 
     Raises:
         ValueError: If ``frame`` has more rows than a sheet can hold.
-        OSError: If the folder of ``path`` does not exist.
+        OSError: If the folder of ``path`` does not exist or refuses new files,
+            or if ``path`` may not be written.
     """
     if len(frame) >= _EXCEL_ROWS:
         msg = (
@@ -998,18 +1009,38 @@ def _write_excel(frame: pd.DataFrame, path: str | Path) -> None:
         )
         raise ValueError(msg)
     path = Path(path).expanduser()
-    if not path.parent.is_dir():
-        msg = f"Cannot save file into a non-existent directory: '{path.parent}'"
-        raise OSError(msg)
-    with tempfile.TemporaryDirectory(prefix=".bpstat-", dir=path.parent) as folder:
-        whole = Path(folder) / path.name
-        with pd.ExcelWriter(whole, engine="openpyxl") as writer:
+
+    def write(workbook: Path) -> None:
+        with pd.ExcelWriter(workbook, engine="openpyxl") as writer:
             frame.to_excel(writer, index=False, sheet_name="Sheet1")
             for row in writer.sheets["Sheet1"].iter_rows():
                 for cell in row:
                     if cell.data_type == "f":
                         cell.data_type = "s"
-        whole.replace(path)
+
+    if path.exists() and not path.is_file():
+        write(path)
+        return
+    target = path.resolve() if path.is_symlink() else path
+    if not target.parent.is_dir():
+        msg = f"Cannot save file into a non-existent directory: '{target.parent}'"
+        raise OSError(msg)
+    existed = target.exists()
+    if existed:
+        # A read-only or locked file is refused here, as by a write in place.
+        with target.open("ab"):
+            pass
+    folder = target.with_name(f".bpstat-{secrets.token_hex(8)}")
+    # On Windows the mode 0o700 would make the folder private, as tempfile does.
+    folder.mkdir(mode=0o777 if os.name == "nt" else 0o700)
+    try:
+        whole = folder / path.name
+        write(whole)
+        if existed:
+            shutil.copymode(target, whole)
+        whole.replace(target)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 def _load_existing(

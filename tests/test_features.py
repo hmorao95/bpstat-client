@@ -3,6 +3,11 @@
 from __future__ import annotations  # For postponed evaluation of annotations
 
 import copy  # For editing a copy of the cube
+import errno  # For the error of a refused folder
+import os  # For the operating system and its folder calls
+import stat  # For the mode of a file
+import subprocess  # For asking Windows who may open a file  # ruff: ignore[suspicious-subprocess-import] - runs icacls
+from pathlib import Path  # For the path of icacls
 from typing import cast  # For passing bare years where text is typed
 
 import pandas as pd  # For expected timestamps and frames
@@ -271,6 +276,137 @@ def test_to_excel_into_a_missing_folder(monkeypatch, tmp_path):
     )
     with pytest.raises(OSError, match=r"non-existent directory.*missing"):
         BPStatClient().to_excel(tmp_path / "missing" / "vat.xlsx", 88877)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="icacls is a Windows program")
+def test_to_excel_gives_the_access_rights_of_the_folder(monkeypatch, tmp_path):
+    """This function checks that on Windows whoever may open a file written directly in a folder may open a workbook there."""
+    # pytest's own folder is private, so the group Users is let into one inside it.
+    folder = tmp_path / "shared"
+    folder.mkdir()
+
+    def icacls(name, *change):
+        """This function returns the rights that Windows lists for a file, without its name."""
+        program = Path(os.environ["SYSTEMROOT"], "System32", "icacls.exe")
+        listed = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - a fixed Windows program
+            [program, name, *change], cwd=folder, capture_output=True, check=True
+        )
+        return listed.stdout.split()[1:]
+
+    icacls(".", "/grant", "*S-1-5-32-545:(OI)(CI)(RX)")
+    direct, new = folder / "direct.xlsx", folder / "new.xlsx"
+    direct.write_bytes(b"old")
+    rights = icacls(direct.name)
+    assert any(right.endswith(b":(I)(RX)") for right in rights)
+    monkeypatch.setattr(
+        BPStatClient,
+        "get_observations",
+        lambda self, *args, **kwargs: pd.DataFrame({"value": [1.0]}),
+    )
+    for path in (new, direct):
+        BPStatClient().to_excel(path, 88877)
+        assert len(pd.read_excel(path)) == 1
+        assert icacls(path.name) == rights
+
+
+def test_to_excel_where_new_files_are_refused(monkeypatch, tmp_path):
+    """This function checks that a refused folder raises at once and leaves the earlier workbook, and nothing else."""
+    out = tmp_path / "vat.xlsx"
+    out.write_bytes(b"an earlier extract")
+    asked = []
+
+    def refuse(folder, *_args, **_kwargs):
+        """This function refuses a folder, and fails the test when a second name is tried."""
+        asked.append(folder)
+        assert len(asked) == 1, "a second name was tried"
+        raise PermissionError(errno.EACCES, "Access is denied", str(folder))
+
+    monkeypatch.setattr(
+        BPStatClient,
+        "get_observations",
+        lambda self, *args, **kwargs: pd.DataFrame({"value": [1.0]}),
+    )
+    monkeypatch.setattr(os, "mkdir", refuse)
+    with pytest.raises(PermissionError, match="Access is denied"):
+        BPStatClient().to_excel(out, 88877)
+
+    assert out.read_bytes() == b"an earlier extract"
+    assert list(tmp_path.iterdir()) == [out]
+
+
+@pytest.mark.parametrize("exists", [True, False])
+def test_to_excel_through_a_link(monkeypatch, tmp_path, exists):
+    """This function checks that a link stays a link, and that the file it points to is written, there before or not."""
+    folder = tmp_path / "elsewhere"
+    folder.mkdir()
+    target, link = folder / "data", tmp_path / "vat.xlsx"
+    if exists:
+        target.write_bytes(b"an earlier extract")
+    try:
+        link.symlink_to(target)
+    except OSError:
+        pytest.skip("this account may not create links")
+    monkeypatch.setattr(
+        BPStatClient,
+        "get_observations",
+        lambda self, *args, **kwargs: pd.DataFrame({"value": [1.0]}),
+    )
+    BPStatClient().to_excel(link, 88877)
+
+    assert link.is_symlink()
+    assert len(pd.read_excel(target)) == 1
+    assert list(folder.iterdir()) == [target]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows has rights, not modes")
+def test_to_excel_keeps_the_mode_of_the_earlier_file(monkeypatch, tmp_path):
+    """This function checks that a replaced workbook keeps its mode, and that a new one has that of any new file."""
+    monkeypatch.setattr(
+        BPStatClient,
+        "get_observations",
+        lambda self, *args, **kwargs: pd.DataFrame({"value": [1.0]}),
+    )
+    direct, out = tmp_path / "direct.xlsx", tmp_path / "vat.xlsx"
+    direct.write_bytes(b"an earlier extract")
+
+    BPStatClient().to_excel(out, 88877)
+    assert out.stat().st_mode == direct.stat().st_mode
+
+    out.chmod(0o600)
+    BPStatClient().to_excel(out, 88877)
+    assert stat.S_IMODE(out.stat().st_mode) == 0o600
+
+
+def test_to_excel_refuses_a_read_only_file(monkeypatch, tmp_path):
+    """This function checks that a read-only workbook is refused in its own name and stays as it was."""
+    monkeypatch.setattr(
+        BPStatClient,
+        "get_observations",
+        lambda self, *args, **kwargs: pd.DataFrame({"value": [1.0]}),
+    )
+    out = tmp_path / "vat.xlsx"
+    out.write_bytes(b"an earlier extract")
+    out.chmod(0o400)
+    if os.access(out, os.W_OK):
+        pytest.skip("this account may write to a read-only file")
+
+    with pytest.raises(PermissionError) as refused:
+        BPStatClient().to_excel(out, 88877)
+
+    out.chmod(0o600)
+    assert Path(refused.value.filename) == out
+    assert out.read_bytes() == b"an earlier extract"
+    assert list(tmp_path.iterdir()) == [out]
+
+
+def test_to_excel_to_a_device(monkeypatch):
+    """This function checks that a device, which no file can replace, is written directly."""
+    monkeypatch.setattr(
+        BPStatClient,
+        "get_observations",
+        lambda self, *args, **kwargs: pd.DataFrame({"value": [1.0]}),
+    )
+    assert BPStatClient().to_excel(os.devnull, 88877) == 1
 
 
 @responses.activate
