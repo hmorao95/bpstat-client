@@ -347,12 +347,17 @@ def test_get_dataset_jsonstat_refuses_more_than_ten_series(base_url, jsonstat_pa
 
 @responses.activate
 def test_get_dataset_jsonstat_refuses_an_incomplete_answer(base_url, jsonstat_payload):
-    """This function checks that an answer that announces a further page raises, as series are missing from it."""
-    jsonstat_payload["extension"] = {"next_page": f"{base_url}/x/?page=2"}
+    """This function checks that an answer with a further page raises if series are missing from it."""
+    jsonstat_payload["extension"] = {
+        "series": [{"id": 1}, {"id": 2}],
+        "next_page": f"{base_url}/x/?page=2",
+    }
     responses.get(f"{base_url}/domains/10/datasets/abc123/", json=jsonstat_payload)
+    client = BPStatClient()
 
     with pytest.raises(BPStatError, match="part of the series"):
-        BPStatClient().get_dataset_jsonstat(10, "abc123", [1, 2])
+        client.get_dataset_jsonstat(10, "abc123", [1, 2, 3])
+    assert client.get_dataset_jsonstat(10, "abc123", [1, 2]) == jsonstat_payload
 
 
 @responses.activate

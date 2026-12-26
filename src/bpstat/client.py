@@ -391,8 +391,9 @@ class BPStatClient(BaseClient):
             f"/domains/{domain_id}/datasets/{dataset_id}/",
             {"series_ids": ",".join(map(str, ids))},
         )
-        # A single series has no others to miss.
-        if len(ids) > 1 and _next_page(payload):
+        # The answer names the series it holds. A single one has no others to miss.
+        held = {s["id"] for s in (payload.get("extension") or {}).get("series", [])}
+        if len(ids) > 1 and _next_page(payload) and not held.issuperset(ids):
             msg = (
                 f"BPstat answered with part of the series only (dataset {dataset_id}, "
                 f"{len(ids)} series asked for): ask for fewer at a time."
