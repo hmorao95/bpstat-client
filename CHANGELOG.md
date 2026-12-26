@@ -32,6 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   again.
 - `to_excel()` refuses a read-only workbook on every system, before it writes
   anything. 0.10.0 replaced it on Linux and macOS.
+- `to_excel()` writes to a device, such as `NUL` or `/dev/stdout`, again. 0.10.0
+  raised an error.
 
 CSV and Parquet files (`to_csv()`, `to_parquet()`, `update_csv()`) are written by
 wrapkit, which has the two faults on Windows up to version 0.11.9. They stay until

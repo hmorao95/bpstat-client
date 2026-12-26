@@ -990,7 +990,8 @@ def _write_excel(frame: pd.DataFrame, path: str | Path) -> None:
 
     The rest is as by a write in place: of a symbolic link, the file it points
     to is replaced, not the link; a file that is replaced keeps its mode; one
-    that is read-only or locked is refused.
+    that is read-only or locked is refused. What is no ordinary file, such as
+    ``/dev/stdout`` or ``NUL``, is written directly.
 
     Args:
         frame: The observations to write, without the index.
@@ -1008,6 +1009,18 @@ def _write_excel(frame: pd.DataFrame, path: str | Path) -> None:
         )
         raise ValueError(msg)
     path = Path(path).expanduser()
+
+    def write(workbook: Path) -> None:
+        with pd.ExcelWriter(workbook, engine="openpyxl") as writer:
+            frame.to_excel(writer, index=False, sheet_name="Sheet1")
+            for row in writer.sheets["Sheet1"].iter_rows():
+                for cell in row:
+                    if cell.data_type == "f":
+                        cell.data_type = "s"
+
+    if path.exists() and not path.is_file():
+        write(path)
+        return
     target = path.resolve() if path.is_symlink() else path
     if not target.parent.is_dir():
         msg = f"Cannot save file into a non-existent directory: '{target.parent}'"
@@ -1022,12 +1035,7 @@ def _write_excel(frame: pd.DataFrame, path: str | Path) -> None:
     folder.mkdir(mode=0o777 if os.name == "nt" else 0o700)
     try:
         whole = folder / path.name
-        with pd.ExcelWriter(whole, engine="openpyxl") as writer:
-            frame.to_excel(writer, index=False, sheet_name="Sheet1")
-            for row in writer.sheets["Sheet1"].iter_rows():
-                for cell in row:
-                    if cell.data_type == "f":
-                        cell.data_type = "s"
+        write(whole)
         if existed:
             shutil.copymode(target, whole)
         whole.replace(target)

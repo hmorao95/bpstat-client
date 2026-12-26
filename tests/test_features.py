@@ -399,6 +399,16 @@ def test_to_excel_refuses_a_read_only_file(monkeypatch, tmp_path):
     assert list(tmp_path.iterdir()) == [out]
 
 
+def test_to_excel_to_a_device(monkeypatch):
+    """This function checks that a device, which no file can replace, is written directly."""
+    monkeypatch.setattr(
+        BPStatClient,
+        "get_observations",
+        lambda self, *args, **kwargs: pd.DataFrame({"value": [1.0]}),
+    )
+    assert BPStatClient().to_excel(os.devnull, 88877) == 1
+
+
 @responses.activate
 def test_update_csv_first_run_then_incremental(
     base_url, series_meta, jsonstat_payload, tmp_path
