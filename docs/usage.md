@@ -41,7 +41,8 @@ What the options mean:
   description too: the State budget tax series of these examples are totals for
   the year to date, which only the description says.
 - `lang` selects the label language, `"EN"` (default) or `"PT"`. It is set once
-  on the client and applies to every request.
+  on the client and applies to every request. Keep to one language for a stored
+  file (see Incremental updates below).
 - `start` and `end` limit the date range, for example `start="2000-01"`. They
   accept a year, a quarter (`2000-Q1`), a month (`2000-01`, `200001` or
   `2000-M01`) or a date, and default to no bound. A partial
@@ -49,8 +50,10 @@ What the options mean:
   stamps observations at period end). A `start` after the `end` is an error.
 - `wide=False` (the default) gives one row per observation; `wide=True` gives
   one column per series id.
-- `include_dimensions=True` adds one column per non-time dimension. It cannot
-  be combined with `wide=True`.
+- `include_dimensions=True` adds one column per non-time dimension, named by
+  BPstat's number for it (`70` is the unit of measure, `40` the periodicity). Which
+  columns there are depends on the dataset of each series. It cannot be combined
+  with `wide=True`.
 
 Each series is fetched in its own request, so a single-series cube collapses
 cleanly and values are never mis-attributed between series. The raw cube is
@@ -100,14 +103,25 @@ client.to_parquet("vat.parquet", 88877, tidy=True)  # returns the path written
 {py:meth}`~bpstat.BPStatClient.update_csv` keeps a stored file current: the
 first run writes the full history, later runs read what the file holds and, for
 each series, re-check the observations from `lookback_days` (730, two years, by
-default) before its latest stored date. New dates are appended and values Banco
-de Portugal has revised overwrite the stored ones; older stored history is left
-as it is. Series not yet in the file are extracted in full; if nothing is new or
-revised, the file is not touched. The update is wrapkit's `update_frame`: the
-file has the same bytes on every run (`\n` line endings), rows re-fetched in the
-window carry the fetched series label, and a stored file with other columns
-(say, `include_dimensions` switched on or off) raises
-`wrapkit.incremental.SchemaChangeError` instead of mixing rows.
+default) before its latest stored date, or before today if that date lies in the
+future. New dates are appended and values Banco de Portugal has revised overwrite
+the stored ones; older stored history is left as it is. Series not yet in the file
+are extracted in full; if nothing is new or revised, the file is not touched. The
+update is wrapkit's `update_frame`: the file has the same bytes on every run (`\n`
+line endings).
+
+One series never carries two labels or units. If you run the update with another
+`lang`, or Banco de Portugal renames or converts a series, its whole history is
+compared with the file, and a warning names the series. A new unit (tidy shape)
+then replaces the old one in every row, which count as revised. A new label alone
+is not a revision: it is written to every row the next time the file changes. Series
+that are not refreshed in that run keep their labels. The long shape has no unit, so
+a conversion is noticed there only if the label changes too.
+
+With `include_dimensions=True` you can add a series of another dataset, with other
+dimensions: the file gets its columns, empty in the other rows. A file made with
+`include_dimensions` switched the other way, or a stored series whose own dimensions
+have changed, raises `wrapkit.incremental.SchemaChangeError` instead of mixing rows.
 
 ```python
 from bpstat import BPStatClient

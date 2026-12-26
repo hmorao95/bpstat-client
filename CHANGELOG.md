@@ -50,6 +50,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   month as a number, 2026.1, and took it for January. The documented `2026-10`
   was right. **Fetch again files made with a month written that way** that ends in
   10.
+- `update_csv()` no longer leaves one series with two units or two labels. Run with
+  another `lang` than before (easy to do on the command line, where `--lang PT`
+  goes before the command), it gave the rows of the two-year look-back the
+  other language's unit (tidy shape) or series and dimension labels (default
+  shape), while older rows kept theirs, so that grouping by them split the series.
+  Values were right. A series whose label, unit or dimension labels differ from the
+  stored ones is now compared in full, with a warning that names it. If Banco de
+  Portugal converts a series, the values before the look-back are therefore
+  replaced together with the unit.
+
+  **No file has to be fetched again.** The next `update_csv()` gives a tidy file one
+  unit per series and returns the corrected rows as revised; a file in the default
+  shape gets one label per series as soon as there is a new or revised observation.
+  Use the language you want to keep.
+- `update_csv(..., include_dimensions=True)` can add a series of another dataset to
+  a file, and refresh some of the series of a file that holds several datasets.
+  Datasets have other dimensions, and since 0.9.0 both calls raised
+  `SchemaChangeError`; the file was left as it was. `include_dimensions` switched on
+  or off is still refused, and so is a stored series whose own dimensions have
+  changed. The message no longer advises `allow_schema_change=True`, an option
+  that `update_csv()` does not have.
+- The look-back of `update_csv()` is counted from today when the last stored date of
+  a series lies in the future, as with projections: counted from that date, it left
+  out the periods being revised. **Files to fetch again:** those with such a series,
+  if BPstat has any (not checked): delete the rows of the series and update the
+  file.
 
 ### Documentation
 

@@ -36,7 +36,11 @@ from wrapkit.http import (
     RateLimit,  # For BPstat's rate limit
     RetryPolicy,  # For the default retry policy
 )
-from wrapkit.incremental import update_frame  # For updating a stored CSV in place
+from wrapkit.incremental import (
+    SchemaChangeError,  # For explaining a stored file with other columns
+    key_strings,  # For comparing stored and fetched labels as text
+    update_frame,  # For updating a stored CSV in place
+)
 from wrapkit.io import write_frame  # For writing CSV files
 from wrapkit.log import package_logger  # For the package logger
 
@@ -690,15 +694,29 @@ class BPStatClient(BaseClient):
 
         On the first run (file missing) the full history is written. Later runs
         read the file and, for each series, compare the fetched observations
-        from ``lookback_days`` before its last stored date onwards with what
-        the file holds, since Banco de Portugal revises recent figures. The
-        rows are upserted on series and date: new dates are appended and
-        revised values overwrite the stored ones; older history is kept as
-        stored. Series not yet in the file are added in full. The file is left
-        untouched when nothing is new or revised. The update is wrapkit's
-        ``update_frame``, which writes the file with the same bytes on every
-        run. A stored file with other columns (``include_dimensions`` switched
-        on or off) raises ``wrapkit.incremental.SchemaChangeError``.
+        from ``lookback_days`` before its last stored date onwards (before
+        today, when that date lies in the future) with what the file holds,
+        since Banco de Portugal revises recent figures. The rows are upserted
+        on series and date: new dates are appended and revised values
+        overwrite the stored ones; older history is kept as stored. Series not
+        yet in the file are added in full.
+
+        A series whose label, unit or dimension labels differ from the stored
+        ones is compared in full, with a warning in the log, so that one
+        series never carries two: the client's ``lang`` was changed, or Banco
+        de Portugal renamed or converted the series. A changed unit (tidy
+        shape) is a revision; a changed label alone is not, and is written
+        with the next new or revised row. Series that are not refreshed keep
+        their labels.
+
+        The file is left untouched when nothing is new or revised. The update
+        is wrapkit's ``update_frame``, which writes the file with the same
+        bytes on every run. With ``include_dimensions`` a series may come from
+        a dataset with other dimensions: its columns are added, empty in the
+        other rows. A stored file made with other options
+        (``include_dimensions`` switched on or off), or a stored series whose
+        own dimensions have changed, raises
+        ``wrapkit.incremental.SchemaChangeError``.
 
         Args:
             path: The CSV file to create or update.
@@ -717,6 +735,7 @@ class BPStatClient(BaseClient):
 
         Raises:
             ValueError: If ``lookback_days`` is negative.
+            SchemaChangeError: If the stored file has other columns.
         """
         if lookback_days < 0:
             msg = f"lookback_days must be zero or more, got {lookback_days!r}"
@@ -735,15 +754,26 @@ class BPStatClient(BaseClient):
         # A changed unit label is a revision too (only the tidy shape has one).
         # Long series ids are integers and sort as numbers; tidy ones are
         # strings and sort as text.
-        result = update_frame(
-            csv_path,
-            fresh,
-            ["series_id", date_col],
-            value_cols=["value", "unit"] if tidy else ["value"],
-            number_cols=["value"],
-            date_cols=[date_col],
-            numeric_cols=[] if tidy else ["series_id"],
-        )
+        try:
+            result = update_frame(
+                csv_path,
+                fresh,
+                ["series_id", date_col],
+                value_cols=["value", "unit"] if tidy else ["value"],
+                number_cols=["value"],
+                date_cols=[date_col],
+                numeric_cols=[] if tidy else ["series_id"],
+                # Columns of other series' dimensions may come and go.
+                allow_schema_change=include_dimensions
+                and _same_dimensions(existing_df, fresh),
+            )
+        except SchemaChangeError as exc:
+            msg = (
+                f"{csv_path} has the columns {', '.join(existing_df.columns)}, but "
+                f"this request gives {', '.join(fresh.columns)}. Use the "
+                "include_dimensions option the file was made with, or another file."
+            )
+            raise SchemaChangeError(msg) from exc
         if result.created:
             _log.info("Created %s with %d rows", csv_path, result.rows)
         elif not result.written:
@@ -842,9 +872,10 @@ class BPStatClient(BaseClient):
 
         The cutoff is the latest date ``existing_df`` holds for the series.
         With ``lookback_days=None`` only rows strictly after it are kept;
-        otherwise rows on or after ``lookback_days`` before it are kept, so
-        that revised values can be compared. Series absent from
-        ``existing_df`` are kept in full.
+        otherwise rows on or after ``lookback_days`` before it (or before
+        today, if that is earlier) are kept, so that revised values can be
+        compared, and all rows of a series whose labels differ from the
+        stored ones. Series absent from ``existing_df`` are kept in full.
 
         Args:
             existing_df: The stored rows, as returned by :func:`_load_existing`.
@@ -894,13 +925,16 @@ class BPStatClient(BaseClient):
             # Map each row to its series' cutoff (NaT for never-seen series).
             # The tidy shape holds series_id as a string, hence the int cast.
             cutoff = pd.to_datetime(fresh["series_id"].astype(int).map(last_seen))
-            # Without a look-back keep only strictly newer rows (the boundary
-            # is already stored); with one, keep the whole window to compare.
-            after = (
-                fresh[date_col] > cutoff
-                if lookback_days is None
-                else fresh[date_col] >= cutoff - pd.Timedelta(days=lookback_days)
-            )
+            if lookback_days is None:
+                # Keep only strictly newer rows: the boundary is already stored.
+                after = fresh[date_col] > cutoff
+            else:
+                # Keep the whole window to compare. Counted from a date in the
+                # future, it would leave out the periods being revised.
+                today = pd.Timestamp.now().normalize()
+                last = cutoff.mask(cutoff > today, today)
+                after = fresh[date_col] >= last - pd.Timedelta(days=lookback_days)
+                after |= _relabelled(existing_df, fresh, date_col)
             keep = cutoff.isna() | after
             fresh = fresh[keep].reset_index(drop=True)
         _log.debug(
@@ -1002,6 +1036,80 @@ def _load_existing(
             if col in frame.columns:
                 frame[col] = frame[col].astype(pd.StringDtype())
     return frame
+
+
+def _relabelled(stored: pd.DataFrame, fresh: pd.DataFrame, date_col: str) -> pd.Series:
+    """
+    This function finds the fetched rows of series that carry other labels in the stored rows.
+
+    The label, the unit and the dimension labels belong to the whole series.
+    When they change, with ``lang`` or at Banco de Portugal, rows of the
+    look-back window alone would leave the series with two of them (and, if it
+    was converted, with values in two units).
+
+    Args:
+        stored: The stored rows, as returned by :func:`_load_existing`.
+        fresh: The fetched rows, each series in full.
+        date_col: The date column of both.
+
+    Returns:
+        Whether each row of ``fresh`` belongs to such a series.
+    """
+    keys = ["series_id", date_col]
+    labels = [
+        col
+        for col in fresh.columns
+        if col in stored.columns and col not in {*keys, "value"}
+    ]
+    # As text: a label such as "2016" is a number when read from the CSV.
+    now, then = (
+        key_strings(frame, [*keys, *labels], date_cols=[date_col])
+        for frame in (fresh, stored)
+    )
+    both = now.merge(then, on=keys, suffixes=("", "_stored"))
+    differs = pd.Series(data=False, index=both.index)
+    for col in labels:
+        differs |= both[col] != both[f"{col}_stored"]
+    names = both.loc[differs, "series_id"].unique()
+    if len(names):
+        _log.warning(
+            "Series %s: other label, unit or dimension labels than in the stored "
+            "rows (another lang, or changed by Banco de Portugal); the whole "
+            "series is compared with the file",
+            ", ".join(names),
+        )
+    return now["series_id"].isin(names)
+
+
+def _same_dimensions(stored: pd.DataFrame, fresh: pd.DataFrame) -> bool:
+    """
+    This function tells whether two frames with dimensions differ only in those of other series.
+
+    Datasets differ in their dimensions, so the columns depend on the series
+    asked for.
+
+    Args:
+        stored: The stored rows.
+        fresh: The fetched rows, with dimensions.
+
+    Returns:
+        False if ``stored`` was made without dimensions, or if a series in
+        both has values in other dimension columns.
+    """
+    held, fetched = (
+        frame.drop(columns=["series_label", "reference_date", "value"], errors="ignore")
+        .set_index("series_id")
+        .notna()
+        .groupby(level=0)
+        .any()
+        for frame in (stored, fresh)
+    )
+    if held.columns.empty:
+        return False
+    return all(
+        set(held.columns[held.loc[sid]]) == set(fetched.columns[fetched.loc[sid]])
+        for sid in held.index.intersection(fetched.index)
+    )
 
 
 def _date_bounds(

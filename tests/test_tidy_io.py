@@ -309,6 +309,92 @@ def test_update_csv_tidy_upserts_revisions(
     assert stored["value"].tolist() == [1.0, 2.5]
 
 
+MONTH_ENDS = ["2020-01-31", "2020-02-29", "2020-03-31", "2020-04-30"]
+
+
+@responses.activate
+def test_update_csv_tidy_keeps_one_unit(
+    base_url: str,
+    series_meta: dict[str, Any],
+    series_meta_2: dict[str, Any],
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """This function checks that a run in another language gives a series its new unit in every row."""
+    english, portuguese = "Millions of euros", "Milhões de euros"
+    responses.get(f"{base_url}/series/", json=[series_meta, series_meta_2])
+    for cube in (
+        _cube(MONTH_ENDS[:3], [1.0, 2.0, 3.0], unit=english),
+        _cube(MONTH_ENDS[:3], [7.0, 8.0, 9.0], unit=english),
+        _cube(MONTH_ENDS, [1.0, 2.0, 3.0, 4.0], unit=portuguese),
+        _cube(MONTH_ENDS, [1.0, 2.0, 3.0, 4.0], unit=portuguese),
+    ):
+        responses.get(f"{base_url}/domains/10/datasets/abc123/", json=cube)
+    csv = tmp_path / "t.csv"
+    BPStatClient().update_csv(csv, [88877, 88878], tidy=True)
+    client = BPStatClient(lang="PT")
+
+    # The look-back alone would reach March and April only.
+    changed = client.update_csv(csv, 88877, tidy=True, lookback_days=31)
+
+    stored = pd.read_csv(csv)
+    assert stored["series_id"].tolist() == [88877] * 4 + [88878] * 3
+    # The series left out keeps its unit.
+    assert stored["unit"].tolist() == [portuguese] * 4 + [english] * 3
+    assert stored["value"].tolist() == [1.0, 2.0, 3.0, 4.0, 7.0, 8.0, 9.0]
+    # A changed unit is a revision.
+    assert len(changed) == 4
+    assert "Series 88877: other label" in caplog.text
+
+    caplog.clear()
+    assert client.update_csv(csv, 88877, tidy=True, lookback_days=31).empty
+    assert not caplog.text
+
+
+@responses.activate
+def test_update_csv_tidy_converted_series(
+    base_url: str, series_meta: dict[str, Any], tmp_path: Path
+) -> None:
+    """This function checks that values before the look-back follow a unit that Banco de Portugal changes."""
+    responses.get(f"{base_url}/series/", json=[series_meta])
+    for cube in (
+        _cube(MONTH_ENDS[:3], [1000.0, 2000.0, 3000.0], unit="Thousands of euros"),
+        _cube(MONTH_ENDS[:3], [1.0, 2.0, 3.0], unit="Millions of euros"),
+    ):
+        responses.get(f"{base_url}/domains/10/datasets/abc123/", json=cube)
+    csv = tmp_path / "t.csv"
+    client = BPStatClient()
+    client.update_csv(csv, 88877, tidy=True)
+
+    client.update_csv(csv, tidy=True, lookback_days=0)
+
+    stored = pd.read_csv(csv)
+    assert stored["value"].tolist() == [1.0, 2.0, 3.0]
+    assert set(stored["unit"]) == {"Millions of euros"}
+
+
+@responses.activate
+def test_update_csv_tidy_repairs_mixed_units(
+    base_url: str, series_meta: dict[str, Any], tmp_path: Path
+) -> None:
+    """This function checks that a file which an earlier version left with two units gets one again."""
+    cube = _cube(MONTH_ENDS[:3], [1.0, 2.0, 3.0], unit="Millions of euros")
+    _mock(base_url, [series_meta], [cube])
+    csv = tmp_path / "t.csv"
+    csv.write_text(
+        "date,series_id,value,unit\n"
+        "2020-01-01,88877,1.0,Milhões de euros\n"
+        "2020-02-01,88877,2.0,Milhões de euros\n"
+        "2020-03-01,88877,3.0,Millions of euros\n",
+        encoding="utf-8",
+    )
+
+    changed = BPStatClient().update_csv(csv, tidy=True, lookback_days=0)
+
+    assert set(pd.read_csv(csv)["unit"]) == {"Millions of euros"}
+    assert len(changed) == 2
+
+
 def test_load_existing_tidy_requires_date(tmp_path: Path) -> None:
     """This function checks that a long-shape file passed with tidy=True is rejected clearly."""
     csv = tmp_path / "long.csv"

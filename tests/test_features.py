@@ -378,6 +378,7 @@ def test_update_csv_refuses_other_columns(
 @responses.activate
 def test_update_csv_keeps_na_text(base_url, series_meta, jsonstat_payload, tmp_path):
     """This function checks that a stored label "NA" is kept as text, not read back as missing."""
+    series_meta["label"] = "NA"
     responses.get(f"{base_url}/series/", json=[series_meta])
     route = f"{base_url}/domains/10/datasets/abc123/"
     responses.get(route, json=jsonstat_payload)
@@ -385,16 +386,174 @@ def test_update_csv_keeps_na_text(base_url, series_meta, jsonstat_payload, tmp_p
     path = tmp_path / "tax.csv"
     client = BPStatClient()
     client.update_csv(path, [88877])
-    stored = pd.read_csv(path)
-    stored["series_label"] = "NA"
-    stored.to_csv(path, index=False)
 
     client.update_csv(path, lookback_days=0)
 
-    # January, outside the look-back window, is rewritten as read; the
-    # re-fetched February and the new March carry the fetched label.
+    # January, outside the look-back window, is rewritten as read.
     labels = pd.read_csv(path, keep_default_na=False)["series_label"].tolist()
-    assert labels == ["NA", "Value added tax", "Value added tax"]
+    assert labels == ["NA", "NA", "NA"]
+
+
+@responses.activate
+def test_update_csv_keeps_one_label(
+    base_url, series_meta, jsonstat_payload, tmp_path, caplog
+):
+    """This function checks that a series with another label carries it in every row once something is new."""
+    renamed = dict(series_meta, label="Imposto sobre o valor acrescentado")
+    responses.get(f"{base_url}/series/", json=[series_meta])
+    responses.get(f"{base_url}/series/", json=[renamed])
+    route = f"{base_url}/domains/10/datasets/abc123/"
+    responses.get(route, json=jsonstat_payload)
+    responses.get(route, json=jsonstat_payload)
+    responses.get(route, json=_revised(jsonstat_payload, [100.0, 200.0, 300.0]))
+    path = tmp_path / "tax.csv"
+    BPStatClient().update_csv(path, [88877])
+    before = path.read_bytes()
+    client = BPStatClient(lang="PT")
+
+    # Another label alone is not a revision: the file is left as it is.
+    assert client.update_csv(path, lookback_days=0).empty
+    assert path.read_bytes() == before
+
+    added = client.update_csv(path, lookback_days=0)
+
+    assert added["value"].tolist() == [300.0]
+    stored = pd.read_csv(path)
+    assert stored["series_label"].tolist() == [renamed["label"]] * 3
+    assert "Series 88877: other label" in caplog.text
+
+
+@responses.activate
+def test_update_csv_looks_back_from_today_for_future_dates(
+    base_url, series_meta, jsonstat_payload, tmp_path, monkeypatch
+):
+    """This function checks that the look-back of a series that runs into the future starts today."""
+    responses.get(f"{base_url}/series/", json=[series_meta])
+    route = f"{base_url}/domains/10/datasets/abc123/"
+    responses.get(route, json=_revised(jsonstat_payload, [100.0, 200.0, 300.0]))
+    responses.get(route, json=_revised(jsonstat_payload, [110.0, 220.0, 330.0]))
+    today = pd.Timestamp("2020-02-01 15:00")
+    monkeypatch.setattr(pd.Timestamp, "now", lambda tz=None: today)
+    path = tmp_path / "tax.csv"
+    client = BPStatClient()
+    client.update_csv(path, [88877])
+
+    client.update_csv(path, lookback_days=0)
+
+    assert pd.read_csv(path)["value"].tolist() == [100.0, 220.0, 330.0]
+
+
+def _cube_with(dimensions, values):
+    """
+    This function builds a monthly single-series cube with the given non-time dimensions.
+
+    Args:
+        dimensions: The category label of each dimension, by dimension id.
+        values: One value per month from January 2020.
+
+    Returns:
+        A JSON-stat 2.0 payload.
+    """
+    months = [f"2020-{n:02d}-01" for n in range(1, len(values) + 1)]
+    axes = {
+        dim: {"category": {"index": ["1"], "label": {"1": label}}}
+        for dim, label in dimensions.items()
+    }
+    return {
+        "version": "2.0",
+        "id": [*axes, "reference_date"],
+        "size": [1] * len(axes) + [len(values)],
+        "value": values,
+        "dimension": {**axes, "reference_date": {"category": {"index": months}}},
+    }
+
+
+# Two series of datasets with other dimensions, as BPstat numbers them.
+_TAX = {"40": "Monthly", "48": "Value added tax"}
+_RATE = {"12": "US dollar", "40": "Daily"}
+
+
+def _mock_two_datasets(base_url, series_meta, tax, rate):
+    """This function registers the series 1 (dataset tax) and 2 (dataset rate) and their cubes."""
+    metas = [
+        dict(series_meta, id=1, dataset_id="tax"),
+        dict(series_meta, id=2, dataset_id="rate"),
+    ]
+    responses.get(f"{base_url}/series/", json=metas)
+    for cube in tax:
+        responses.get(f"{base_url}/domains/10/datasets/tax/", json=cube)
+    for cube in rate:
+        responses.get(f"{base_url}/domains/10/datasets/rate/", json=cube)
+
+
+@responses.activate
+def test_update_csv_dimensions_of_another_dataset(base_url, series_meta, tmp_path):
+    """This function checks that a file with dimensions takes a series of another dataset, and refreshes one alone."""
+    tax, rate = _cube_with(_TAX, [1.0, 2.0]), _cube_with(_RATE, [8.0, 9.0])
+    longer = _cube_with(_TAX, [1.0, 2.0, 3.0])
+    _mock_two_datasets(base_url, series_meta, [tax, tax, tax, longer], [rate])
+    client = BPStatClient()
+    at_once, grown = tmp_path / "at_once.csv", tmp_path / "grown.csv"
+    client.update_csv(at_once, [1, 2], include_dimensions=True)
+    client.update_csv(grown, 1, include_dimensions=True)
+
+    added = client.update_csv(grown, [1, 2], include_dimensions=True)
+
+    assert added["value"].tolist() == [8.0, 9.0]
+    expected = pd.read_csv(at_once)
+    pd.testing.assert_frame_equal(pd.read_csv(grown)[expected.columns], expected)
+
+    # Series 2 is not asked for: its rows and its dimension stay.
+    added = client.update_csv(grown, 1, include_dimensions=True)
+    assert added["value"].tolist() == [3.0]
+    stored = pd.read_csv(grown)
+    assert stored["value"].tolist() == [1.0, 2.0, 3.0, 8.0, 9.0]
+    assert stored["12"].dropna().tolist() == ["US dollar"] * 2
+    assert stored["48"].dropna().tolist() == ["Value added tax"] * 3
+
+
+@responses.activate
+@pytest.mark.parametrize(
+    ("first", "then"),
+    [
+        ({"include_dimensions": True}, {}),
+        ({}, {"include_dimensions": True}),
+    ],
+)
+def test_update_csv_refuses_dimensions_switched(
+    base_url, series_meta, tmp_path, first, then
+):
+    """This function checks that include_dimensions switched on or off is refused, also for a series new to the file."""
+    _mock_two_datasets(
+        base_url, series_meta, [_cube_with(_TAX, [1.0])], [_cube_with(_RATE, [8.0])]
+    )
+    client = BPStatClient()
+    path = tmp_path / "tax.csv"
+    client.update_csv(path, 1, **first)
+    before = path.read_bytes()
+
+    for ids in (1, 2, [1, 2]):
+        with pytest.raises(SchemaChangeError, match="include_dimensions") as info:
+            client.update_csv(path, ids, **then)
+        # wrapkit's message names an option that update_csv does not have.
+        assert "allow_schema_change" not in str(info.value)
+    assert path.read_bytes() == before
+
+
+@responses.activate
+def test_update_csv_refuses_changed_dimensions(base_url, series_meta, tmp_path):
+    """This function checks that a stored series whose dimensions have changed is refused, not mixed."""
+    renamed = {"40": "Monthly", "99": "Value added tax"}
+    cubes = [_cube_with(_TAX, [1.0]), _cube_with(renamed, [1.0, 2.0])]
+    _mock_two_datasets(base_url, series_meta, cubes, [])
+    client = BPStatClient()
+    path = tmp_path / "tax.csv"
+    client.update_csv(path, 1, include_dimensions=True)
+    before = path.read_bytes()
+
+    with pytest.raises(SchemaChangeError, match="99"):
+        client.update_csv(path, 1, include_dimensions=True)
+    assert path.read_bytes() == before
 
 
 def test_update_csv_rejects_negative_lookback(tmp_path):
