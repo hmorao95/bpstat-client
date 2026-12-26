@@ -96,7 +96,8 @@ with BPStatClient(lang="EN") as client:
 
 What the options mean:
 
-- `series_ids` accepts a single id (`88877`) or a list (`[88877, 88878]`).
+- `series_ids` accepts a single id (`88877`) or a list, array, Series or set of
+  ids (`[88877, 88878]`). A repeated id counts once; an empty list is an error.
   Ids are the numbers BPstat assigns to each series; find them with
   `bpstat domains` / `bpstat series ...` or on the
   [BPstat site](https://bpstat.bportugal.pt/).

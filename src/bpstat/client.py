@@ -64,6 +64,10 @@ DEFAULT_LOOKBACK_DAYS = 730
 # is answered with HTTP 400 ("no more than 100 elements").
 _MAX_IDS_PER_REQUEST = 100
 
+# Most series whose observations come in one answer; the others would be on
+# further pages, which overlap by one series.
+_MAX_SERIES_PER_CUBE = 10
+
 # BPstat publishes no request limit. Its API guide only asks users to avoid
 # unnecessary requests ("Evitar pedidos desnecessários"), and a web application
 # firewall sits in front of the API, so the client keeps to one request per
@@ -260,11 +264,18 @@ class BPStatClient(BaseClient):
             domain_id: The domain whose datasets to list.
 
         Returns:
-            The datasets within ``domain_id``.
+            The datasets within ``domain_id``. BPstat lists ten at a time, so
+            a domain with more takes one request per ten.
         """
+        path = f"/domains/{domain_id}/datasets/"
         # The answer is a JSON-stat collection: the datasets are its links.
-        payload = self._get(f"/domains/{domain_id}/datasets/")
-        items = payload.get("link", {}).get("item", [])
+        payload = self._get(path)
+        items = list(payload.get("link", {}).get("item", []))
+        page = 1
+        while _next_page(payload):
+            page += 1
+            payload = self._get(path, {"page": page})
+            items.extend(payload.get("link", {}).get("item", []))
         return [Dataset.from_dict(item, domain_id) for item in items]
 
     # -- series metadata ---------------------------------------------------
@@ -281,18 +292,20 @@ class BPStatClient(BaseClient):
 
         Returns:
             One :class:`Series` per id that BPstat knows about, preserving the
-            requested order. Unknown ids are silently skipped by the API.
+            requested order; an id given twice comes once. Unknown ids are
+            silently skipped by the API, so pair the result by
+            :attr:`Series.id <bpstat.Series.id>`, not by position.
         """
         ids = _normalise_ids(series_ids)
-        results: list[Series] = []
+        found: dict[int, Series] = {}
         # The API takes a single comma-separated `series_ids` query parameter,
         # of at most _MAX_IDS_PER_REQUEST ids.
-        # (An empty list still makes the one request it always made.)
-        for start in range(0, max(len(ids), 1), _MAX_IDS_PER_REQUEST):
+        for start in range(0, len(ids), _MAX_IDS_PER_REQUEST):
             chunk = ids[start : start + _MAX_IDS_PER_REQUEST]
             payload = self._get("/series/", {"series_ids": ",".join(map(str, chunk))})
-            results.extend(Series.from_dict(item) for item in payload)
-        return results
+            found.update((s.id, s) for s in map(Series.from_dict, payload))
+        # The API answers in ascending order of id, whatever order was asked.
+        return [found[sid] for sid in ids if sid in found]
 
     def get_series_one(self, series_id: int) -> Series:
         """
@@ -327,10 +340,15 @@ class BPStatClient(BaseClient):
         Args:
             domain_id: The domain that owns the dataset.
             dataset_id: The dataset identifier.
-            series_ids: The series to include in the response.
+            series_ids: The series to include in the response, ten at most:
+                BPstat gives no more in one answer.
 
         Returns:
             The decoded JSON-stat 2.0 object.
+
+        Raises:
+            ValueError: If more than ten series are asked for.
+            BPStatError: If BPstat answers with a part of the series only.
 
         Note:
             When several series from the same dataset are requested together,
@@ -340,10 +358,24 @@ class BPStatClient(BaseClient):
             (one request per series) unless you handle the dimensions yourself.
         """
         ids = _normalise_ids(series_ids)
+        if len(ids) > _MAX_SERIES_PER_CUBE:
+            msg = (
+                f"BPstat gives at most {_MAX_SERIES_PER_CUBE} series in one answer, "
+                f"got {len(ids)}: ask for them in groups, or use get_observations, "
+                "which takes any number."
+            )
+            raise ValueError(msg)
         payload = self._get(
             f"/domains/{domain_id}/datasets/{dataset_id}/",
             {"series_ids": ",".join(map(str, ids))},
         )
+        # A single series has no others to miss.
+        if len(ids) > 1 and _next_page(payload):
+            msg = (
+                f"BPstat answered with part of the series only (dataset {dataset_id}, "
+                f"{len(ids)} series asked for): ask for fewer at a time."
+            )
+            raise BPStatError(msg)
         return cast("dict[str, Any]", payload)
 
     @overload
@@ -1051,6 +1083,19 @@ def _to_wide(frame: pd.DataFrame) -> pd.DataFrame:
     return wide.reset_index()
 
 
+def _next_page(payload: dict[str, Any]) -> bool:
+    """
+    This function tells whether an answer is a page with another one after it.
+
+    Args:
+        payload: A decoded JSON-stat collection or cube.
+
+    Returns:
+        Whether ``extension.next_page`` holds an address; the last page has none.
+    """
+    return bool((payload.get("extension") or {}).get("next_page"))
+
+
 def _normalise_ids(series_ids: int | Iterable[int]) -> list[int]:
     """
     This function coerces a single id or an iterable of ids into a list of ints.
@@ -1059,13 +1104,21 @@ def _normalise_ids(series_ids: int | Iterable[int]) -> list[int]:
         series_ids: Either one id or an iterable of ids.
 
     Returns:
-        A list of integer ids.
+        The integer ids in the order given, each once.
+
+    Raises:
+        ValueError: If there is no id.
     """
     # A lone int is the common case; wrap it so callers can pass either form.
-    if isinstance(series_ids, int):
-        return [series_ids]
+    # Text is one id too (its characters are not), and so is a NumPy integer.
+    if isinstance(series_ids, (int, str)) or pd.api.types.is_integer(series_ids):
+        return [int(series_ids)]
     # Otherwise coerce each element (e.g. numpy ints from a DataFrame) to int.
-    return [int(sid) for sid in series_ids]
+    ids = list(dict.fromkeys(int(sid) for sid in series_ids))
+    if not ids:
+        msg = "series_ids is empty: give at least one series id."
+        raise ValueError(msg)
+    return ids
 
 
 # --------------------------------------------------------------------------- #

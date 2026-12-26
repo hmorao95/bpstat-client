@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `get_datasets()` returns all the datasets of a domain. BPstat lists them ten at
+  a time and only the first ten were read, without a warning: domain 19
+  (monetary financial institutions' balance sheet) has 25 datasets and domain 8
+  (payment systems) has 19; on 25 December 2026 no other domain had more than
+  ten. Such a domain now takes one request per ten datasets. **List domains 8 and
+  19 again** if you stored their datasets with 0.9.0 (the method failed on every
+  call in earlier versions). No file of observations is affected.
+- `get_dataset_jsonstat()` with more than ten series raises `ValueError`. BPstat
+  gives ten series in one answer and the rest on further pages, so the cube
+  lacked every later series without a warning (12 of 23 in one case). An answer
+  that still holds only part of the series raises `BPStatError`. Ask for ten at a
+  time, or use `get_observations()`, which takes any number. **Fetch again what
+  you built from this method with more than ten series**, in every version so
+  far; `get_observations()`, the exports and `update_csv()` ask for one series at
+  a time and were right.
+- `get_series()` returns the series in the order asked for, as documented. BPstat
+  answers in ascending order of id, so code that paired a list of ids with the
+  result by position (`zip(ids, client.get_series(ids))`) gave series the wrong
+  label, dataset and description, in every version so far. **Check files made
+  that way.** Ids that BPstat does not know are left out, so pair by `Series.id`
+  all the same.
+- An id given twice is fetched once. `get_observations()`, `new_observations()`,
+  `to_csv()`, `to_excel()` and `to_parquet()` returned or wrote each of its rows
+  twice, in every version so far (`update_csv()` and `wide=True` did not).
+  **Files exported with a repeated id** hold each of its rows twice: drop the
+  repeats, or export them again.
+- An empty selection (`[]`, or a command without ids such as `bpstat to-csv
+  vat.csv`) raises `ValueError` before any request. One id given as text
+  (`"88877"`) or as a NumPy integer counts as that id; the text was taken apart
+  into the series 8, 8, 8, 7 and 7.
+
 ## [0.9.0] - 2026-12-24
 
 ### Fixed

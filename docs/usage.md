@@ -32,7 +32,8 @@ with BPStatClient(lang="EN") as client:
 
 What the options mean:
 
-- `series_ids` accepts a single id (`88877`) or a list (`[88877, 88878]`). Ids
+- `series_ids` accepts a single id (`88877`) or a list, array, Series or set of
+  ids (`[88877, 88878]`). A repeated id counts once; an empty list is an error. Ids
   are the numbers BPstat assigns to each series; find them with
   `bpstat domains` / `bpstat series ...` or on the
   [BPstat site](https://bpstat.bportugal.pt/).
@@ -50,7 +51,8 @@ What the options mean:
 
 Each series is fetched in its own request, so a single-series cube collapses
 cleanly and values are never mis-attributed between series. The raw cube is
-available from {py:meth}`~bpstat.BPStatClient.get_dataset_jsonstat`, and
+available from {py:meth}`~bpstat.BPStatClient.get_dataset_jsonstat` (ten series
+at most, as BPstat gives no more in one answer), and
 {py:func}`~bpstat.jsonstat_to_dataframe` parses any JSON-stat 2.0 dataset.
 
 ## Tidy output
