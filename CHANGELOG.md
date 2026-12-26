@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-26
+
 ### Fixed
 
 - `get_datasets()` returns all the datasets of a domain. BPstat lists them ten at
@@ -525,7 +527,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Test suite (48 tests) with mocked HTTP, and a GitHub Actions CI workflow
   running ruff, mypy, and pytest across Python 3.10–3.12.
 
-[Unreleased]: https://github.com/hmorao95/bpstat-client/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/hmorao95/bpstat-client/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/hmorao95/bpstat-client/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/hmorao95/bpstat-client/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/hmorao95/bpstat-client/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/hmorao95/bpstat-client/compare/v0.7.0...v0.8.0
