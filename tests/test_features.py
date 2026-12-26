@@ -130,6 +130,46 @@ def test_unreadable_bound_raises(base_url, series_meta, jsonstat_payload, start,
 
 
 @responses.activate
+@pytest.mark.parametrize(
+    ("start", "end"),
+    [("2020-11-30", "2020-01-01"), ("2021", "2020"), ("2020-03", "2020-02-29")],
+)
+@pytest.mark.parametrize("method", ["to_csv", "to_excel", "to_parquet"])
+def test_start_after_end_keeps_the_file(tmp_path, method, start, end):
+    """This function checks that exchanged dates raise before any request, and a file of that name stays as it was."""
+    path = tmp_path / {"to_csv": "a.csv", "to_excel": "a.xlsx"}.get(method, "a.parquet")
+    path.write_bytes(b"an earlier extract")
+    client = BPStatClient()
+
+    with pytest.raises(ValueError, match=rf"start \({start}\) is after end \({end}\)"):
+        getattr(client, method)(path, 88877, start=start, end=end)
+
+    assert path.read_bytes() == b"an earlier extract"
+    assert len(responses.calls) == 0
+
+
+@responses.activate
+@pytest.mark.parametrize(
+    ("start", "end", "rows"),
+    [
+        ("2020-02-01", "2020-02-01", 1),
+        ("2020-02", "2020", 1),
+        ("2020", "2020-01", 1),
+        ("2020", "2020", 2),
+    ],
+)
+def test_bounds_that_overlap_are_valid(
+    base_url, series_meta, jsonstat_payload, start, end, rows
+):
+    """This function checks that a start is compared with the end of the period that ``end`` names."""
+    _mock_one_series(base_url, series_meta, jsonstat_payload)
+
+    frame = BPStatClient().get_observations(88877, start=start, end=end)
+
+    assert len(frame) == rows
+
+
+@responses.activate
 def test_wide_pivot(base_url, series_meta, series_meta_2, jsonstat_payload):
     """This function checks that `wide=True` gives one column per series id, indexed by date."""
     responses.get(f"{base_url}/series/", json=[series_meta, series_meta_2])

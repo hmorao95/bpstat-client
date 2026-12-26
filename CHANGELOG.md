@@ -39,6 +39,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   vat.csv`) raises `ValueError` before any request. One id given as text
   (`"88877"`) or as a NumPy integer counts as that id; the text was taken apart
   into the series 8, 8, 8, 7 and 7.
+- A `start` after the `end` raises `ValueError` before any request, in Python and
+  on the command line. `to_csv()`, `to_excel()` and `to_parquet()` fetched
+  nothing in that range and wrote it over an existing file of the same name: only
+  the header was left, and the command exited with 0. `start` is compared with
+  the end of the period that `end` names, so `start="2025-03", end="2025"` is
+  valid. **A file written with exchanged dates holds only the header**: fetch it
+  again.
+- `--start 2026.10` and `--end 2026.10` mean October. The command line read the
+  month as a number, 2026.1, and took it for January. The documented `2026-10`
+  was right. **Fetch again files made with a month written that way** that ends in
+  10.
 
 ### Documentation
 

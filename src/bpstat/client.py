@@ -457,7 +457,8 @@ class BPStatClient(BaseClient):
         Raises:
             SeriesNotFoundError: If a requested id has no metadata.
             ValueError: If ``wide`` and ``include_dimensions`` are both set, or
-                ``tidy`` is combined with either.
+                ``tidy`` is combined with either; if ``start`` lies after
+                ``end``, before any request.
         """
         if wide and include_dimensions:
             msg = "wide=True and include_dimensions=True are mutually exclusive"
@@ -467,6 +468,8 @@ class BPStatClient(BaseClient):
             raise ValueError(msg)
 
         ids = _normalise_ids(series_ids)
+        # Read before any request, so that a mistake in them costs none.
+        lower, upper = _date_bounds(start, end)
         # Resolve all metadata in one request, then index by id for O(1) lookup
         # while iterating `ids` in the caller's requested order.
         metadata = {s.id: s for s in self.get_series(ids)}
@@ -509,7 +512,7 @@ class BPStatClient(BaseClient):
             )
         else:
             result = pd.concat(frames, ignore_index=True)
-            result = _filter_dates(result, start, end)
+            result = _filter_dates(result, lower, upper)
             _log.info("Fetched %d observations for %d series", len(result), len(ids))
         if tidy:
             result = _to_tidy(result, units, periodicities)
@@ -1001,39 +1004,66 @@ def _load_existing(
     return frame
 
 
-def _filter_dates(
-    frame: pd.DataFrame,
-    start: str | None,
-    end: str | None,
-) -> pd.DataFrame:
+def _date_bounds(
+    start: str | None, end: str | None
+) -> tuple[pd.Timestamp | None, pd.Timestamp | None]:
     """
-    This function restricts a long frame to a ``[start, end]`` reference-date window.
+    This function reads ``start`` and ``end``, and refuses a start after the end.
+
+    Without the check, exchanged dates give no rows, and an export would write
+    them over an earlier file.
 
     Args:
-        frame: A long frame with a datetime ``reference_date`` column.
         start: Inclusive lower bound, or ``None``.
         end: Inclusive upper bound, or ``None``.
 
     Returns:
-        The filtered frame (unchanged when both bounds are ``None``). A bound
-        that cannot be read raises ``ValueError``.
+        The inclusive lower and the *exclusive* upper bound, each ``None`` when
+        not given. A bound that cannot be read raises ``ValueError``.
+
+    Raises:
+        ValueError: If ``start`` lies after the period that ``end`` names.
     """
-    if frame.empty or (start is None and end is None):
+    # A partial `start` (e.g. "2025") resolves to the start of the period,
+    # which is already the inclusive lower bound we want. wrapkit reads the
+    # label because pandas takes "2024-M06" for 1 January at 00:00:06.
+    # str(): the bound may be a bare int such as 2025.
+    lower = None if start is None else period_start(str(start))
+    # A partial `end` must expand to the *end* of its period; otherwise "2025"
+    # would mean 2025-01-01 and exclude period-end-dated rows (BPstat
+    # observations are stamped at month/quarter/year end).
+    upper = None if end is None else _end_after(str(end))
+    if lower is not None and upper is not None and lower >= upper:
+        msg = f"start ({start}) is after end ({end})."
+        raise ValueError(msg)
+    return lower, upper
+
+
+def _filter_dates(
+    frame: pd.DataFrame,
+    lower: pd.Timestamp | None,
+    upper: pd.Timestamp | None,
+) -> pd.DataFrame:
+    """
+    This function restricts a long frame to a reference-date window.
+
+    Args:
+        frame: A long frame with a datetime ``reference_date`` column.
+        lower: Inclusive lower bound, or ``None``.
+        upper: Exclusive upper bound, or ``None``.
+
+    Returns:
+        The filtered frame (unchanged when both bounds are ``None``).
+    """
+    if lower is None and upper is None:
         return frame
     dates = frame["reference_date"]
     # Build a boolean mask, tightening it for whichever bounds were given.
     mask = pd.Series(data=True, index=frame.index)
-    if start is not None:
-        # A partial `start` (e.g. "2025") resolves to the start of the period,
-        # which is already the inclusive lower bound we want. wrapkit reads the
-        # label because pandas takes "2024-M06" for 1 January at 00:00:06.
-        # str(): the bound may be a bare int such as 2025.
-        mask &= dates >= period_start(str(start))
-    if end is not None:
-        # A partial `end` must expand to the *end* of its period; otherwise
-        # "2025" would mean 2025-01-01 and exclude period-end-dated rows (BPstat
-        # observations are stamped at month/quarter/year end).
-        mask &= dates < _end_after(str(end))
+    if lower is not None:
+        mask &= dates >= lower
+    if upper is not None:
+        mask &= dates < upper
     return frame[mask].reset_index(drop=True)
 
 

@@ -197,6 +197,35 @@ def test_cli_date_bounds_reach_client_as_text(monkeypatch, command):
 
 
 @responses.activate
+@pytest.mark.parametrize("flag", ["--start", "--end"])
+def test_cli_month_written_with_a_dot(base_url, series_meta, jsonstat_payload, flag):
+    """This function checks that ``2020.10`` is October: read as a number, it would lose its last zero."""
+    category = jsonstat_payload["dimension"]["reference_date"]["category"]
+    category["label"] = {"2020-01": "2020-01-31", "2020-02": "2020-10-31"}
+    responses.get(f"{base_url}/series/", json=[series_meta])
+    responses.get(f"{base_url}/domains/10/datasets/abc123/", json=jsonstat_payload)
+
+    dotted = main(["observations", "88877", flag, "2020.10"])
+
+    assert dotted == main(["observations", "88877", flag, "2020-10"])
+    assert dotted.count("88877") == {"--start": 1, "--end": 2}[flag]
+
+
+@responses.activate
+def test_cli_start_after_end_exits_cleanly(tmp_path, capsys):
+    """This function checks that exchanged dates print an error, exit 1 and leave the file alone."""
+    path = tmp_path / "vat.csv"
+    path.write_bytes(b"an earlier extract")
+
+    with pytest.raises(SystemExit) as info:
+        main(["to-csv", str(path), "88877", "--start", "2021", "--end", "2020"])
+
+    assert info.value.code == 1
+    assert capsys.readouterr().err.startswith("Error: start (2021) is after end (2020)")
+    assert path.read_bytes() == b"an earlier extract"
+
+
+@responses.activate
 def test_cli_lang_flag_is_forwarded(base_url):
     """This function checks that the constructor ``--lang`` flag reaches the outgoing request."""
     responses.get(f"{base_url}/domains/", json=[])

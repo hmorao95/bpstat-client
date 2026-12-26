@@ -46,7 +46,7 @@ What the options mean:
   accept a year, a quarter (`2000-Q1`), a month (`2000-01`, `200001` or
   `2000-M01`) or a date, and default to no bound. A partial
   `end` covers the whole period, so `end="2025"` includes all of 2025 (BPstat
-  stamps observations at period end).
+  stamps observations at period end). A `start` after the `end` is an error.
 - `wide=False` (the default) gives one row per observation; `wide=True` gives
   one column per series id.
 - `include_dimensions=True` adds one column per non-time dimension. It cannot
