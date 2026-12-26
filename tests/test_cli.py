@@ -66,6 +66,27 @@ def test_cli_observations_to_stdout(base_url, series_meta, jsonstat_payload):
 
 
 @responses.activate
+def test_cli_printed_csv_has_no_blank_lines(
+    base_url, series_meta, jsonstat_payload, tmp_path
+):
+    """This function checks that the text Fire prints has plain line ends and none at the end (Fire adds one)."""
+    responses.get(f"{base_url}/series/", json=[series_meta])
+    responses.get(f"{base_url}/domains/10/datasets/abc123/", json=jsonstat_payload)
+    path = tmp_path / "tax.csv"
+    path.write_text(
+        "series_id,series_label,reference_date,value\n"
+        "88877,Value added tax,2020-01-01,100.0\n",
+        encoding="utf-8",
+    )
+    new_row = "88877,Value added tax,2020-02-01,200.0"
+
+    for argv in (["observations", "88877"], ["new-observations", str(path)]):
+        text = main(argv)
+        assert "\r" not in text
+        assert text.endswith(new_row)
+
+
+@responses.activate
 def test_cli_to_csv(base_url, series_meta, jsonstat_payload, tmp_path):
     """This function checks that ``bpstat to-csv PATH IDS`` writes a CSV and returns a status line."""
     responses.get(f"{base_url}/series/", json=[series_meta])

@@ -237,6 +237,42 @@ def test_to_excel_writes_formulas_as_text(monkeypatch, tmp_path):
     assert sheet.max_column == 2
 
 
+@pytest.mark.parametrize(
+    ("frame", "message"),
+    [
+        # openpyxl refuses control characters.
+        (pd.DataFrame({"series_label": ["a", "b\x01"]}), "cannot be used"),
+        # One row more than fits below the header.
+        (pd.DataFrame({"value": range(1_048_576)}), "to_csv or to_parquet"),
+    ],
+    ids=["refused value", "too many rows"],
+)
+def test_to_excel_that_fails_keeps_the_file(monkeypatch, tmp_path, frame, message):
+    """This function checks that a workbook that cannot be written leaves the earlier one as it was."""
+    monkeypatch.setattr(
+        BPStatClient, "get_observations", lambda self, *args, **kwargs: frame
+    )
+    out = tmp_path / "vat.xlsx"
+    out.write_bytes(b"an earlier extract")
+
+    with pytest.raises(Exception, match=message):
+        BPStatClient().to_excel(out, 88877)
+
+    assert out.read_bytes() == b"an earlier extract"
+    assert list(tmp_path.iterdir()) == [out]
+
+
+def test_to_excel_into_a_missing_folder(monkeypatch, tmp_path):
+    """This function checks that a missing folder is an ``OSError`` that names it, as for the other formats."""
+    monkeypatch.setattr(
+        BPStatClient,
+        "get_observations",
+        lambda self, *args, **kwargs: pd.DataFrame({"value": [1.0]}),
+    )
+    with pytest.raises(OSError, match=r"non-existent directory.*missing"):
+        BPStatClient().to_excel(tmp_path / "missing" / "vat.xlsx", 88877)
+
+
 @responses.activate
 def test_update_csv_first_run_then_incremental(
     base_url, series_meta, jsonstat_payload, tmp_path

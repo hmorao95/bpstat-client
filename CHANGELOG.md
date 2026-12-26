@@ -76,6 +76,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   out the periods being revised. **Files to fetch again:** those with such a series,
   if BPstat has any (not checked): delete the rows of the series and update the
   file.
+- `to_excel()` leaves an existing workbook as it was when the new one cannot be
+  written: a full disk, a stopped program, a character that Excel does not allow,
+  or too many rows. The earlier file was cut or unreadable afterwards. A table with
+  more rows than an Excel sheet holds (1,048,575 below the header) raises
+  `ValueError` and points to `to_csv()` and `to_parquet()`. CSV and Parquet files
+  were safe already.
+- Tables printed on the command line (`observations`, `new-observations`) no longer
+  have a blank line after every row when the output is redirected to a file on
+  Windows, nor one at the end. **Files made with `>` on Windows** hold those blank
+  lines; pandas skips them, Excel shows them. Run the command again if they are in
+  the way.
+
+### Changed
+
+- The development lock file moves to wrapkit 0.11.8. The supported range is the
+  same (`wrapkit>=0.11,<0.12`).
 
 ### Documentation
 

@@ -37,7 +37,7 @@ Examples:
 
 from __future__ import annotations  # For postponed evaluation of annotations
 
-from typing import Any  # For loose argument types
+from typing import TYPE_CHECKING, Any  # For the type-checking guard and loose types
 
 import requests  # For catching request errors as expected failures
 from wrapkit.cli import (
@@ -57,6 +57,9 @@ from bpstat.client import (
     BPStatClient,  # For the client the commands build
 )
 from bpstat.exceptions import BPStatError  # For the package's errors
+
+if TYPE_CHECKING:
+    import pandas as pd  # For annotating the frames to print
 
 # The package logger (the client logs to it); the CLI attaches its handlers here.
 _log = package_logger("bpstat")
@@ -110,6 +113,23 @@ def _configure_logging(level: str = "WARNING", log_file: str | None = None) -> N
 # int ``2025``, becomes text here: pandas would read a bare int as nanoseconds
 # since 1970 (keeping every row).
 _as_text = as_text
+
+
+def _csv_text(frame: pd.DataFrame) -> str:
+    """
+    This function renders a frame as the CSV text that Fire prints.
+
+    Printing turns a line feed into the system's line end and Fire adds the
+    last one: pandas' own would leave blank lines in redirected output on
+    Windows.
+
+    Args:
+        frame: The observations.
+
+    Returns:
+        The CSV text, without a line end after the last row.
+    """
+    return frame.to_csv(index=False, lineterminator="\n").removesuffix("\n")
 
 
 def _ids(series_ids: tuple[Any, ...]) -> list[int]:
@@ -262,7 +282,7 @@ class BPStatCLI:
                 wide=wide,
                 tidy=tidy,
             )
-        return frame.to_csv(index=False)
+        return _csv_text(frame)
 
     def to_csv(
         self,
@@ -436,7 +456,7 @@ class BPStatCLI:
             new_rows = client.new_observations(
                 existing, ids, include_dimensions=dimensions, tidy=tidy
             )
-        return new_rows.to_csv(index=False)
+        return _csv_text(new_rows)
 
 
 def main(argv: list[str] | None = None) -> Any:

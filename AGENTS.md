@@ -43,9 +43,15 @@ the update behind `update_csv` (`wrapkit.incremental.update_frame`). Fix
 shared bugs there, release it to PyPI, then raise the bound
 here. These stay here: the inclusive end-of-period
 date filter and the period-start rule; Excel export (`_write_excel` in
-`client.py`, which keeps pandas' default sheet name and writes text starting
-with `=` as text, as `wrapkit.io.write_frame` does); and the incremental
-helpers (per-series strictly-newer cutoff).
+`client.py`, which keeps pandas' default sheet name, and like
+`wrapkit.io.write_frame` writes text starting with `=` as text and moves the
+finished file over the old one); and the incremental helpers (per-series
+strictly-newer cutoff, `_relabelled` for a series whose label or unit has changed,
+`_same_dimensions` for files with dimensions).
+
+BPstat answers in pages of ten (datasets of a domain, series of a cube), with the
+next page's address in `extension.next_page`: follow it or refuse, never hand back
+the first page as if it were all.
 
 ## Setup
 

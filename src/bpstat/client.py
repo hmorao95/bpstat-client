@@ -8,6 +8,7 @@ under ``https://bpstat.bportugal.pt/data/v1`` and returns typed models or tidy
 
 from __future__ import annotations  # For postponed evaluation of annotations
 
+import tempfile  # For writing a workbook aside before it takes its name
 import unicodedata  # For stripping accents from labels
 from pathlib import Path  # For the paths of written files
 from typing import (
@@ -71,6 +72,9 @@ _MAX_IDS_PER_REQUEST = 100
 # Most series whose observations come in one answer; the others would be on
 # further pages, which overlap by one series.
 _MAX_SERIES_PER_CUBE = 10
+
+# Rows of an Excel sheet, header included.
+_EXCEL_ROWS = 1_048_576
 
 # BPstat publishes no request limit. Its API guide only asks users to avoid
 # unnecessary requests ("Evitar pedidos desnecessários"), and a web application
@@ -588,7 +592,8 @@ class BPStatClient(BaseClient):
             tidy: Write the tidy shape (see :meth:`get_observations`).
 
         Returns:
-            The number of rows written.
+            The number of rows written. More than a sheet holds (1,048,575
+            below the header) raises ``ValueError``.
         """
         frame = self.get_observations(
             series_ids,
@@ -957,16 +962,37 @@ def _write_excel(frame: pd.DataFrame, path: str | Path) -> None:
     it came from. This keeps pandas' default sheet name, ``Sheet1``, which
     :func:`wrapkit.io.write_frame` (sheet ``data``) would change.
 
+    As there, the workbook is written in a temporary folder next to ``path``
+    and moved over it when complete, so a failed write leaves an earlier file
+    as it was.
+
     Args:
         frame: The observations to write, without the index.
         path: Destination ``.xlsx`` path.
+
+    Raises:
+        ValueError: If ``frame`` has more rows than a sheet can hold.
+        OSError: If the folder of ``path`` does not exist.
     """
-    with pd.ExcelWriter(path, engine="openpyxl") as writer:
-        frame.to_excel(writer, index=False, sheet_name="Sheet1")
-        for row in writer.sheets["Sheet1"].iter_rows():
-            for cell in row:
-                if cell.data_type == "f":
-                    cell.data_type = "s"
+    if len(frame) >= _EXCEL_ROWS:
+        msg = (
+            f"An Excel sheet holds {_EXCEL_ROWS - 1} rows below its header, got "
+            f"{len(frame)}: use to_csv or to_parquet."
+        )
+        raise ValueError(msg)
+    path = Path(path).expanduser()
+    if not path.parent.is_dir():
+        msg = f"Cannot save file into a non-existent directory: '{path.parent}'"
+        raise OSError(msg)
+    with tempfile.TemporaryDirectory(prefix=".bpstat-", dir=path.parent) as folder:
+        whole = Path(folder) / path.name
+        with pd.ExcelWriter(whole, engine="openpyxl") as writer:
+            frame.to_excel(writer, index=False, sheet_name="Sheet1")
+            for row in writer.sheets["Sheet1"].iter_rows():
+                for cell in row:
+                    if cell.data_type == "f":
+                        cell.data_type = "s"
+        whole.replace(path)
 
 
 def _load_existing(
