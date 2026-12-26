@@ -14,13 +14,14 @@ from bpstat import BPStatClient
 
 # Use as a context manager so the HTTP session is closed for you.
 with BPStatClient(lang="EN") as client:
-    # Browse the catalogue: 77 domains, each grouping many series.
+    # Browse the catalogue: 75 domains, each grouping many series.
     client.get_domains()
 
     # Metadata for a single series (label, dataset, domains, last update).
     series = client.get_series_one(88877)
 
     # Tidy long DataFrame: series_id, series_label, reference_date, value.
+    # 88877 is value added tax, 88878 the tax on oil products.
     client.get_observations([88877, 88878])
 
     # Just VAT since 2000, wide (one column per series id, indexed by date).
@@ -36,7 +37,9 @@ What the options mean:
   ids (`[88877, 88878]`). A repeated id counts once; an empty list is an error. Ids
   are the numbers BPstat assigns to each series; find them with
   `bpstat domains` / `bpstat series ...` or on the
-  [BPstat site](https://bpstat.bportugal.pt/).
+  [BPstat site](https://bpstat.bportugal.pt/). `bpstat series <ids>` prints the
+  description too: the State budget tax series of these examples are totals for
+  the year to date, which only the description says.
 - `lang` selects the label language, `"EN"` (default) or `"PT"`. It is set once
   on the client and applies to every request.
 - `start` and `end` limit the date range, for example `start="2000-01"`. They

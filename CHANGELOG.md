@@ -40,6 +40,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`"88877"`) or as a NumPy integer counts as that id; the text was taken apart
   into the series 8, 8, 8, 7 and 7.
 
+### Documentation
+
+- The README gave `88878` as personal income tax. It is the **tax on oil
+  products**; personal income tax is `88899`. The long shape shows the right label,
+  but the tidy and wide shapes hold the id only. **Fetch `88899` instead if you
+  took `88878` for personal income tax**: in December 2025 the two were 3,721 and
+  18,584 million euros. `bpstat series 88878` prints what a series is.
+- The README and the usage guide say that the State budget tax series they use
+  (`88877`, `88878`, `88899`, `88900`) are totals for the year to date, and that
+  BPstat has 75 domains, not 77.
+
 ## [0.9.0] - 2026-12-24
 
 ### Fixed

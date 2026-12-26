@@ -35,9 +35,9 @@ _SERIES_META: dict[str, Any] = {
 # A second series that lives in the *same* dataset as the first one.
 _SERIES_META_2: dict[str, Any] = {
     "id": 88878,
-    "label": "Personal income tax",
-    "short_label": "PIT",
-    "description": "Budget outturn: PIT",
+    "label": "Tax on oil products",
+    "short_label": "Oil products",
+    "description": "Budget outturn: tax on oil products",
     "dataset_id": "abc123",
     "domain_ids": [10],
     "obs_updated_at": "2026-07-02T09:30:00Z",

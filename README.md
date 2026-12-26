@@ -74,13 +74,14 @@ from bpstat import BPStatClient
 
 # Use as a context manager so the HTTP session is closed for you.
 with BPStatClient(lang="EN") as client:
-    # Browse the catalogue: 77 domains, each grouping many series.
+    # Browse the catalogue: 75 domains, each grouping many series.
     client.get_domains()
 
     # Metadata for a single series (label, dataset, domains, last update).
     series = client.get_series_one(88877)
 
     # Tidy long DataFrame: series_id, series_label, reference_date, value.
+    # 88877 is value added tax, 88878 the tax on oil products.
     client.get_observations([88877, 88878])
 
     # Just VAT since 2000, wide (one column per series id, indexed by date).
@@ -315,12 +316,12 @@ commented walkthrough (`uv run python examples/quickstart.py`).
 
 ## What's available
 
-The full BPstat catalogue: **77 statistical domains** covering thousands of
-series, updated on the Bank's schedule. A few examples to get started:
+The full BPstat catalogue: **75 statistical domains** (December 2026) covering
+thousands of series, updated on the Bank's schedule. A few examples to get started:
 
 | Domain | Examples |
 |---|---|
-| Budget Outturn | Value added tax (`88877`), Personal income tax (`88878`) |
+| Budget Outturn | Value added tax (`88877`), Personal income tax (`88899`), Corporate income tax (`88900`), Tax on oil products (`88878`) |
 | Prices | Consumer price index, Harmonised index of consumer prices |
 | National accounts | GDP and main expenditure components |
 | Monetary & financial | Interest rates, deposits, loans |
@@ -329,6 +330,12 @@ series, updated on the Bank's schedule. A few examples to get started:
 Run `bpstat domains` for the full list of domains, then use the
 [BPstat site](https://bpstat.bportugal.pt/) or `bpstat series <ids>` to find the
 numeric ids of the series you want.
+
+`bpstat series <ids>` prints the label and description of each series: check them
+before you use a number, as the tidy and wide shapes hold the id only. The four tax
+series above are totals for the **year to date**: each month holds the revenue since
+January, so take differences within the year to get monthly revenue. Only the
+description says so, not the label or the unit.
 
 ## Logging
 

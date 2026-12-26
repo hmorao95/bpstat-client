@@ -356,7 +356,7 @@ def test_get_observations_multiple_series(
 
     # Requested order is preserved across the concatenated frame.
     assert frame["series_id"].tolist() == [88877, 88877, 88878, 88878]
-    assert frame["series_label"].iloc[-1] == "Personal income tax"
+    assert frame["series_label"].iloc[-1] == "Tax on oil products"
 
 
 @responses.activate
