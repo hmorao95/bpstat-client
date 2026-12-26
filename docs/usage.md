@@ -110,13 +110,15 @@ are extracted in full; if nothing is new or revised, the file is not touched. Th
 update is wrapkit's `update_frame`: the file has the same bytes on every run (`\n`
 line endings).
 
-One series never carries two labels or units. If you run the update with another
+A series keeps to one label and one unit. If you run the update with another
 `lang`, or Banco de Portugal renames or converts a series, its whole history is
-compared with the file, and a warning names the series. A new unit (tidy shape)
-then replaces the old one in every row, which count as revised. A new label alone
-is not a revision: it is written to every row the next time the file changes. Series
-that are not refreshed in that run keep their labels. The long shape has no unit, so
-a conversion is noticed there only if the label changes too.
+compared with the file, and a warning in the log names the series (the command line
+prints it; in Python, see Logging). A new unit (tidy shape) then replaces the old one
+in every row, which count as revised. A new label alone is not a revision: it is
+written to every row the next time the file changes. Series that are not refreshed in
+that run keep their labels, and so do stored dates that BPstat no longer gives. The
+long shape has no unit, so a conversion is noticed there only if the label changes
+too.
 
 With `include_dimensions=True` you can add a series of another dataset, with other
 dimensions: the file gets its columns, empty in the other rows. A file made with

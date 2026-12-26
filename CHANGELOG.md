@@ -14,22 +14,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (monetary financial institutions' balance sheet) has 25 datasets and domain 8
   (payment systems) has 19; on 25 December 2026 no other domain had more than
   ten. Such a domain now takes one request per ten datasets. **List domains 8 and
-  19 again** if you stored their datasets with 0.9.0 (the method failed on every
-  call in earlier versions). No file of observations is affected.
+  19 again** if you stored their datasets with 0.9.0: a list that was cut has
+  exactly ten entries (the method failed on every call in earlier versions). No
+  file of observations is affected.
 - `get_dataset_jsonstat()` with more than ten series raises `ValueError`. BPstat
   gives ten series in one answer and the rest on further pages, so the cube
   lacked every later series without a warning (12 of 23 in one case). An answer
   that still holds only part of the series raises `BPStatError`. Ask for ten at a
   time, or use `get_observations()`, which takes any number. **Fetch again what
   you built from this method with more than ten series**, in every version so
-  far; `get_observations()`, the exports and `update_csv()` ask for one series at
+  far: a stored answer that was cut has an address in `extension.next_page`.
+  `get_observations()`, the exports and `update_csv()` ask for one series at
   a time and were right.
 - `get_series()` returns the series in the order asked for, as documented. BPstat
   answers in ascending order of id, so code that paired a list of ids with the
   result by position (`zip(ids, client.get_series(ids))`) gave series the wrong
-  label, dataset and description, in every version so far. **Check files made
-  that way.** Ids that BPstat does not know are left out, so pair by `Series.id`
-  all the same.
+  label, dataset and description, in every version so far. **Check files made that
+  way**, unless the ids were in ascending order, each once and all known. Ids that
+  BPstat does not know are left out, so pair by `Series.id` all the same.
 - An id given twice is fetched once. `get_observations()`, `new_observations()`,
   `to_csv()`, `to_excel()` and `to_parquet()` returned or wrote each of its rows
   twice, in every version so far (`update_csv()` and `wide=True` did not).
@@ -49,28 +51,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `--start 2026.10` and `--end 2026.10` mean October. The command line read the
   month as a number, 2026.1, and took it for January. The documented `2026-10`
   was right. **Fetch again files made with a month written that way** that ends in
-  10.
+  10: they start, or end, in January of that year. Both bounds are now read as
+  typed, so `--start None`, which meant no bound, is an error: leave the option out.
 - `update_csv()` no longer leaves one series with two units or two labels. Run with
-  another `lang` than before (easy to do on the command line, where `--lang PT`
-  goes before the command), it gave the rows of the two-year look-back the
-  other language's unit (tidy shape) or series and dimension labels (default
-  shape), while older rows kept theirs, so that grouping by them split the series.
-  Values were right. A series whose label, unit or dimension labels differ from the
-  stored ones is now compared in full, with a warning that names it. If Banco de
-  Portugal converts a series, the values before the look-back are therefore
-  replaced together with the unit.
+  another `lang` than before (easy to do on the command line, where `--lang PT` goes
+  before the command), it gave the rows of the two-year look-back the other
+  language's unit (tidy shape) or series and dimension labels (default shape), while
+  older rows kept theirs, so that grouping by them split the series. Values were
+  right. A series whose label, unit or dimension labels differ from the stored ones
+  is now compared in full, with a warning in the log that names it (the command line
+  prints it). If Banco de Portugal converts a series, the values before the
+  look-back are therefore replaced together with the unit.
 
   **No file has to be fetched again.** The next `update_csv()` gives a tidy file one
   unit per series and returns the corrected rows as revised; a file in the default
   shape gets one label per series as soon as there is a new or revised observation.
-  Use the language you want to keep.
+  Use the language you want to keep. Stored dates that BPstat no longer gives keep
+  what they had, and `new_observations()` and `update_observations()` still give new
+  rows the labels of the client's language, whatever the earlier rows carry.
 - `update_csv(..., include_dimensions=True)` can add a series of another dataset to
   a file, and refresh some of the series of a file that holds several datasets.
   Datasets have other dimensions, and since 0.9.0 both calls raised
-  `SchemaChangeError`; the file was left as it was. `include_dimensions` switched on
-  or off is still refused, and so is a stored series whose own dimensions have
-  changed. The message no longer advises `allow_schema_change=True`, an option
-  that `update_csv()` does not have.
+  `SchemaChangeError`; the file was left as it was. The file now gets the new
+  columns at the end, empty in the rows it held, which stay as they were.
+  `include_dimensions` switched on or off is still refused, and so is a stored
+  series whose own dimensions have changed. The message no longer advises
+  `allow_schema_change=True`, an option that `update_csv()` does not have.
 - The look-back of `update_csv()` is counted from today when the last stored date of
   a series lies in the future, as with projections: counted from that date, it left
   out the periods being revised. **Files to fetch again:** those with such a series,

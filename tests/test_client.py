@@ -139,6 +139,21 @@ def test_get_datasets_reads_every_page(base_url):
 
 
 @responses.activate
+def test_get_datasets_ends_at_an_empty_page(base_url):
+    """This function checks that ten datasets followed by an announced but empty page are the whole list."""
+    ids = [f"set{n}" for n in range(10)]
+    full = _datasets_collection(base_url, *({"id": i, "num_series": 1} for i in ids))
+    full["extension"] = {"next_page": f"{base_url}/domains/10/datasets/?page=2"}
+    responses.get(f"{base_url}/domains/10/datasets/", json=full)
+    responses.get(
+        f"{base_url}/domains/10/datasets/", json=_datasets_collection(base_url)
+    )
+
+    assert [d.id for d in BPStatClient().get_datasets(10)] == ids
+    assert len(responses.calls) == 2
+
+
+@responses.activate
 def test_get_datasets_stops_at_a_repeated_page(base_url):
     """This function checks that a listing that announces further pages but repeats itself raises, and ends."""
     body = _datasets_collection(base_url, {"id": "abc123", "num_series": 5})

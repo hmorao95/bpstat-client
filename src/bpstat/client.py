@@ -276,8 +276,7 @@ class BPStatClient(BaseClient):
             a domain with more takes one request per ten.
 
         Raises:
-            BPStatError: If a further page that BPstat announces holds no
-                further dataset.
+            BPStatError: If a further page only repeats earlier datasets.
         """
         found: dict[str, Dataset] = {}
         page = 1
@@ -286,6 +285,9 @@ class BPStatClient(BaseClient):
             payload = self._get(f"/domains/{domain_id}/datasets/", params)
             # The answer is a JSON-stat collection: the datasets are its links.
             items = payload.get("link", {}).get("item", [])
+            if page > 1 and not items:
+                # A full page may announce another one that turns out empty.
+                return list(found.values())
             before = len(found)
             found.update(
                 (d.id, d) for d in (Dataset.from_dict(i, domain_id) for i in items)
@@ -722,12 +724,12 @@ class BPStatClient(BaseClient):
         yet in the file are added in full.
 
         A series whose label, unit or dimension labels differ from the stored
-        ones is compared in full, with a warning in the log, so that one
-        series never carries two: the client's ``lang`` was changed, or Banco
-        de Portugal renamed or converted the series. A changed unit (tidy
-        shape) is a revision; a changed label alone is not, and is written
-        with the next new or revised row. Series that are not refreshed keep
-        their labels.
+        ones is compared in full, with a warning in the log, so that all its
+        rows get the new ones: the client's ``lang`` was changed, or Banco de
+        Portugal renamed or converted the series. A changed unit (tidy shape)
+        is a revision; a changed label alone is not, and is written with the
+        next new or revised row. Series that are not refreshed keep their
+        labels, and so do stored dates that BPstat no longer gives.
 
         The file is left untouched when nothing is new or revised. The update
         is wrapkit's ``update_frame``, which writes the file with the same
