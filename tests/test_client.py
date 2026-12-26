@@ -139,6 +139,18 @@ def test_get_datasets_reads_every_page(base_url):
 
 
 @responses.activate
+def test_get_datasets_stops_at_a_repeated_page(base_url):
+    """This function checks that a listing that announces further pages but repeats itself raises, and ends."""
+    body = _datasets_collection(base_url, {"id": "abc123", "num_series": 5})
+    body["extension"] = {"next_page": f"{base_url}/domains/10/datasets/?page=2"}
+    responses.get(f"{base_url}/domains/10/datasets/", json=body)
+
+    with pytest.raises(BPStatError, match=r"page 2 .* domain 10"):
+        BPStatClient().get_datasets(10)
+    assert len(responses.calls) == 2
+
+
+@responses.activate
 def test_get_series_accepts_single_id(base_url, series_meta):
     """This function checks that a scalar id is normalised into a one-element request and result."""
     responses.get(f"{base_url}/series/", json=[series_meta])

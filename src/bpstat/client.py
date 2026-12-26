@@ -274,17 +274,31 @@ class BPStatClient(BaseClient):
         Returns:
             The datasets within ``domain_id``. BPstat lists ten at a time, so
             a domain with more takes one request per ten.
+
+        Raises:
+            BPStatError: If a further page that BPstat announces holds no
+                further dataset.
         """
-        path = f"/domains/{domain_id}/datasets/"
-        # The answer is a JSON-stat collection: the datasets are its links.
-        payload = self._get(path)
-        items = list(payload.get("link", {}).get("item", []))
+        found: dict[str, Dataset] = {}
         page = 1
-        while _next_page(payload):
+        params: dict[str, Any] = {}
+        while True:
+            payload = self._get(f"/domains/{domain_id}/datasets/", params)
+            # The answer is a JSON-stat collection: the datasets are its links.
+            items = payload.get("link", {}).get("item", [])
+            before = len(found)
+            found.update(
+                (d.id, d) for d in (Dataset.from_dict(i, domain_id) for i in items)
+            )
+            if page > 1 and len(found) == before:
+                # Without this check, a service that ignored the page number
+                # would be asked for ever.
+                msg = f"BPstat gave no further dataset on page {page} of domain {domain_id}."
+                raise BPStatError(msg)
+            if not _next_page(payload):
+                return list(found.values())
             page += 1
-            payload = self._get(path, {"page": page})
-            items.extend(payload.get("link", {}).get("item", []))
-        return [Dataset.from_dict(item, domain_id) for item in items]
+            params = {"page": page}
 
     # -- series metadata ---------------------------------------------------
 
