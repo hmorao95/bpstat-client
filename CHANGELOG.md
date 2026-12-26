@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- On Windows, with Python 3.12.4 or later, a workbook written by `to_excel()` could
+  be opened only by the account that wrote it, administrators and the system, even
+  in a folder shared with others. A workbook now has the access rights of its
+  folder, also when it replaces an earlier one.
+- **Workbooks to correct:** those that 0.10.0 wrote on Windows. The figures are right
+  and nothing has to be fetched again. `icacls FILE` lists the rights of a file. In
+  an affected one no entry has the mark `(I)`, for inherited, and the groups or users
+  who have rights to the folder are missing. `icacls FILE /reset` gives the file the
+  rights of its folder.
+- In a folder where Windows lets files be changed but not created, `to_excel()` never
+  came to an end. It now raises `PermissionError` at once, and the earlier workbook
+  stays as it was.
+
+CSV and Parquet files (`to_csv()`, `to_parquet()`, `update_csv()`) are written by
+wrapkit, which has the same two faults up to version 0.11.9. They stay until wrapkit
+is corrected; `icacls FILE /reset` helps with those files too.
+
 ## [0.10.0] - 2026-12-26
 
 ### Fixed
